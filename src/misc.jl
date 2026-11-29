@@ -195,6 +195,29 @@ function Base.isapprox(a::EMFieldParams, b::EMFieldParams)
   end
 end
 
+@kwdef mutable struct FieldMapParams{M} <: AbstractParams
+  field_map::M = nothing
+end
+
+PROPS(::Type{FieldMapParams}) = OrderedDict{String,String}(
+  "field_map" => "Field map object, or `nothing` if no map is attached",
+)
+
+"""
+    FieldMapParams(field_map)
+
+Attach an already loaded or constructed map, for example
+`Solenoid(L=0.5, field_map=mesh)`. Beamlines does not load or sample the map.
+Tracking code interprets the map and its placement relative to the element.
+
+## Properties
+$(PROPSDOC(FieldMapParams))
+"""
+FieldMapParams
+
+isactive(p::FieldMapParams) = !isnothing(p.field_map)
+Base.isapprox(a::FieldMapParams, b::FieldMapParams) = a.field_map == b.field_map
+
 @kwdef mutable struct MetaParams <: AbstractParams
   alias::String = ""
   label::String = ""
