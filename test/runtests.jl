@@ -1708,6 +1708,29 @@ using ForwardDiff, GTPSA, ReverseDiff
   @test isnothing(child.EMFieldParams)
   @test isnothing(parent.EMFieldParams)
 
+  @testset "FieldMapParams" begin
+    mesh = (samples=[0.1, 0.2],)
+    group = FieldMapParams(mesh)
+    @test group isa FieldMapParams{typeof(mesh)}
+    @test isactive(group)
+    @test !isactive(FieldMapParams())
+    @test isnothing(Solenoid().field_map)
+
+    element = Solenoid(L=0.5, field_map=mesh, ignore_params=[FieldMapParams])
+    placed = only(Beamline([element]).line)
+    @test placed.field_map === mesh
+    @test placed.ignore_params == [FieldMapParams]
+    @test Beamlines.deval(placed.FieldMapParams).field_map === mesh
+    @test deepcopy(element) ≈ element
+
+    replacement = (samples=[0.3f0, 0.4f0],)
+    placed.field_map = replacement
+    @test element.FieldMapParams isa FieldMapParams{typeof(replacement)}
+    @test element.field_map === replacement
+    placed.FieldMapParams = nothing
+    @test isnothing(element.FieldMapParams)
+  end
+
   # MetaParams
   alias = "matt"
   label = "the matt"

@@ -195,6 +195,27 @@ function Base.isapprox(a::EMFieldParams, b::EMFieldParams)
   end
 end
 
+@kwdef mutable struct FieldMapParams{M} <: AbstractParams
+  field_map::M = nothing
+end
+
+PROPS(::Type{FieldMapParams}) = OrderedDict{String,String}(
+  "field_map" => "Field map object, or `nothing` if no map is attached",
+)
+
+"""
+    FieldMapParams(field_map)
+
+Attach a loaded field map, for example `Solenoid(L=0.5, field_map=mesh)`. 
+
+## Properties
+$(PROPSDOC(FieldMapParams))
+"""
+FieldMapParams
+
+isactive(p::FieldMapParams) = !isnothing(p.field_map)
+Base.isapprox(a::FieldMapParams, b::FieldMapParams) = a.field_map == b.field_map
+
 @kwdef mutable struct MetaParams <: AbstractParams
   alias::String = ""
   label::String = ""

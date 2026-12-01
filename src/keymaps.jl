@@ -109,6 +109,7 @@ const PROPERTIES_MAP = Dict{Symbol,Type{<:AbstractParams}}(
   :em_field => EMFieldParams,
   :em_field_params => EMFieldParams,
   :em_field_normalized => EMFieldParams,
+  :field_map => FieldMapParams,
 
   :four_potential => FourPotentialParams,
   :four_potential_params => FourPotentialParams,
@@ -135,6 +136,7 @@ const PARAMS_MAP = Dict{Symbol,Type{<:AbstractParams}}(
   :MapParams => MapParams,
   :FourPotentialParams => FourPotentialParams,
   :EMFieldParams => EMFieldParams,
+  :FieldMapParams => FieldMapParams,
   :MetaParams => MetaParams,
   :IgnoreParams => IgnoreParams,
   :InitialBeamlineParams => InitialBeamlineParams,
