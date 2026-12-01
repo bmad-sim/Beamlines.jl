@@ -206,9 +206,7 @@ PROPS(::Type{FieldMapParams}) = OrderedDict{String,String}(
 """
     FieldMapParams(field_map)
 
-Attach an already loaded or constructed map, for example
-`Solenoid(L=0.5, field_map=mesh)`. Beamlines does not load or sample the map.
-Tracking code interprets the map and its placement relative to the element.
+Attach a loaded field map, for example `Solenoid(L=0.5, field_map=mesh)`. 
 
 ## Properties
 $(PROPSDOC(FieldMapParams))
