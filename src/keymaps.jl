@@ -52,6 +52,8 @@ const PROPERTIES_MAP = Dict{Symbol,Type{<:AbstractParams}}(
   :n_steps => UniversalParams,
   :ds_step => UniversalParams,
   :fringe_at => UniversalParams,
+  :fringe_in => UniversalParams,
+  :fringe_out => UniversalParams,
   :rad_damping => UniversalParams,
   :rad_fluctuations => UniversalParams,
 
