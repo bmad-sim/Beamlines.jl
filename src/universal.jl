@@ -3,8 +3,7 @@
 """
     @enumx Fringe::Int8 NoEnd BothEnds EntranceEnd ExitEnd
 
-Defines which ends fringe field modelling should be included. Setting the `fringe_at` property of
-an element sets its `fringe_in` and `fringe_out` (see `UniversalParams`)
+Defines which ends fringe field modelling should be included
 """
 @enumx Fringe::Int8 NoEnd BothEnds EntranceEnd ExitEnd
 
@@ -34,7 +33,7 @@ angles). A normal dipole (`Kn0`) has horizontal poles, a skew dipole
 Multipoles of order 1 (quadrupole) to `max_multipole` (counted as in `Kn1`, `Kn2`, ...) have the
 hard edge of Forest and Milutinovic, to leading order. A solenoid has its hard edge. Face angles
 (`e1`, `e2` in `BendParams`) are part of the edge: without an edge model, the field ends at the
-planes of the element ends.
+planes of the element ends. An electric dipole has the spin rotation of its edge.
 """
 struct HardEdge
   alpha::Float64
@@ -59,8 +58,9 @@ default_fringe(kind) = HardEdge(alpha = kind == "SBend" ? 0.0 : 1/8)
   n_slices::Int   = 1
   step            = 1  # PROTECTED FROM DIRECT SETS!
   step_meaning::StepMeaning.T = StepMeaning.NSteps # PROTECTED FROM DIRECT SETS!
-  fringe_in::Union{Nothing,HardEdge} = nothing
-  fringe_out::Union{Nothing,HardEdge} = nothing
+  fringe_at::Fringe.T = Fringe.BothEnds
+  fringe_in       = nothing
+  fringe_out      = nothing
   rad_damping::Bool = false
   rad_fluctuations::Bool = false
 end
@@ -68,7 +68,7 @@ end
 param_replace(p::UniversalParams, key::Symbol, value) = (setproperty!(p, key, value); p)
 
 Base.propertynames(::UniversalParams) = (:kind, :name, :L, :tracking_method, :n_slices, :n_steps,
-  :ds_step, :fringe_in, :fringe_out, :fringe_at, :rad_damping, :rad_fluctuations)
+  :ds_step, :fringe_at, :fringe_in, :fringe_out, :rad_damping, :rad_fluctuations)
 
 function Base.setproperty!(up::UniversalParams, key::Symbol, value)
   if key == :step || key == :step_meaning
@@ -95,14 +95,6 @@ function Base.setproperty!(up::UniversalParams, key::Symbol, value)
       setfield!(up, :step, value)
       setfield!(up, :step_meaning, StepMeaning.DSStep)
     end
-  elseif key == :fringe_at
-    value isa Fringe.T || error("fringe_at must be a Fringe, e.g. Fringe.BothEnds")
-    # Ends turned on keep their model, else get that of the other end, else the default
-    model = something(up.fringe_in, up.fringe_out, default_fringe(up.kind))
-    fin = value == Fringe.BothEnds || value == Fringe.EntranceEnd
-    fout = value == Fringe.BothEnds || value == Fringe.ExitEnd
-    setfield!(up, :fringe_in, fin ? something(up.fringe_in, model) : nothing)
-    setfield!(up, :fringe_out, fout ? something(up.fringe_out, model) : nothing)
   elseif key == :n_slices
     if !isinteger(value)
       error("Cannot set n_slices to be non-integer value: $value")
@@ -156,11 +148,6 @@ function Base.getproperty(up::UniversalParams, key::Symbol)
     else
       return abs(up.L) / up.n_slices / up.n_steps
     end
-  elseif key == :fringe_at
-    fin = !isnothing(getfield(up, :fringe_in))
-    fout = !isnothing(getfield(up, :fringe_out))
-    return fin ? (fout ? Fringe.BothEnds : Fringe.EntranceEnd) :
-                 (fout ? Fringe.ExitEnd : Fringe.NoEnd)
   else
     return getfield(up, key)
   end
@@ -179,9 +166,9 @@ PROPS(::Type{UniversalParams}) = OrderedDict{String,String}(
   "kind" => "String specifing the \"kind\", of an element, e.g. \"Quadrupole\"",
   "name" => "The name of an element as a string",
   "L"    => "Length of the element [m]",
-  "fringe_in" => "Fringe field model of the entrance end, `nothing` (none) or a `HardEdge`. The element kind constructors set `HardEdge()` (`HardEdge(alpha=0)` for `SBend`), a `LatElement` has `nothing`",
+  "fringe_at" => "A `Fringe` that specifies which, if any, element ends should include fringe field modelling (with the models `fringe_in`, `fringe_out`). Default is `Fringe.BothEnds`",
+  "fringe_in" => "Fringe field model of the entrance end, used when `fringe_at` includes it: `nothing` (none) or a model, e.g. `HardEdge`. The element kind constructors set `HardEdge()` (`HardEdge(alpha=0)` for `SBend`), a `LatElement` has `nothing`",
   "fringe_out" => "Fringe field model of the exit end, as `fringe_in`",
-  "fringe_at" => "A `Fringe` that specifies which ends have a fringe field model. Setting it removes the models of the other ends and gives the ends without one the model of the other end, else the default of the element kind",
   "n_steps" => "Number of integrator steps to take per element slice, default is 1",
   "ds_step" => "Length of each integrator step to take per element slice, such that `n_steps = ceil(L / n_slices / ds_step)`",
   "n_slices" => "Number of slices to split the element into in tracking, typically so that collective effects can be applied multiple times 
@@ -241,6 +228,7 @@ function Base.isapprox(a::UniversalParams, b::UniversalParams)
         a.L                ≈  b.L &&
         a.n_slices         == b.n_slices &&
         a.n_steps          == b.n_steps &&
+        a.fringe_at        == b.fringe_at &&
         a.fringe_in        == b.fringe_in &&
         a.fringe_out       == b.fringe_out &&
         a.rad_damping      == b.rad_damping &&

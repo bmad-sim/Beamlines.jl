@@ -3696,7 +3696,7 @@ end
   # Defaults: none for a LatElement (like tracking_method), HardEdge() for the element kinds,
   # HardEdge(alpha=0) for SBend; any of them in the keywords overrides the default
   @test isnothing(LatElement(L=1.0).fringe_in) && isnothing(LatElement(L=1.0).fringe_out)
-  @test LatElement(L=1.0).fringe_at == Fringe.NoEnd
+  @test LatElement(L=1.0).fringe_at == Fringe.BothEnds
   for kind in (Solenoid, Quadrupole, Sextupole, Octupole, Multipole, Drift, VKicker, HKicker,
                Kicker, RFCavity, CrabCavity, Marker, BPM, Patch, Map)
     for L in (0.0, 1.0)
@@ -3709,29 +3709,26 @@ end
   b = SBend(L=1.0, fringe_in=HardEdge(alpha=0.3))
   @test b.fringe_in == HardEdge(alpha=0.3) && b.fringe_out == HardEdge(alpha=0)
   q = Quadrupole(L=1.0, fringe_out=nothing)
-  @test q.fringe_in == HardEdge() && isnothing(q.fringe_out) && q.fringe_at == Fringe.EntranceEnd
-  @test_throws Exception LatElement(L=1.0, fringe_in=1.0)
-  @test_throws ErrorException LatElement(L=1.0, fringe_at=true)
+  @test q.fringe_in == HardEdge() && isnothing(q.fringe_out) && q.fringe_at == Fringe.BothEnds
+  @test_throws TypeError LatElement(L=1.0, fringe_at=true)
 
-  # fringe_at reads which ends have a model; setting it removes the models of the other ends, and
-  # gives an end without one the model of the other end, else the default of the kind
+  # fringe_at (stored) says which ends are included; setting it leaves the models unchanged, so
+  # ends can be turned off and on again
   b = SBend(L=1.0, fringe_in=HardEdge(alpha=0.3, max_multipole=1), fringe_at=Fringe.ExitEnd)
-  @test isnothing(b.fringe_in) && b.fringe_out == HardEdge(alpha=0)
-  b.fringe_at = Fringe.BothEnds
-  @test b.fringe_in == HardEdge(alpha=0) && b.fringe_out == HardEdge(alpha=0)
-  b.fringe_in = HardEdge(alpha=0.3)
-  b.fringe_at = Fringe.EntranceEnd
-  @test b.fringe_in == HardEdge(alpha=0.3) && isnothing(b.fringe_out)
-  b.fringe_at = Fringe.BothEnds
-  @test b.fringe_in == HardEdge(alpha=0.3) && b.fringe_out == HardEdge(alpha=0.3)
-  b.fringe_at = Fringe.NoEnd
-  @test isnothing(b.fringe_in) && isnothing(b.fringe_out)
-  b.fringe_at = Fringe.ExitEnd
-  @test isnothing(b.fringe_in) && b.fringe_out == HardEdge(alpha=0)
-  l = LatElement(L=1.0, fringe_at=Fringe.BothEnds)
-  @test l.fringe_in == HardEdge() && l.fringe_out == HardEdge()
+  @test b.fringe_at == Fringe.ExitEnd
+  @test b.fringe_in == HardEdge(alpha=0.3, max_multipole=1) && b.fringe_out == HardEdge(alpha=0)
+  for fa in (Fringe.NoEnd, Fringe.EntranceEnd, Fringe.BothEnds)
+    b.fringe_at = fa
+    @test b.fringe_at == fa
+    @test b.fringe_in == HardEdge(alpha=0.3, max_multipole=1) && b.fringe_out == HardEdge(alpha=0)
+  end
+  b.fringe_in = nothing
+  @test b.fringe_at == Fringe.BothEnds && isnothing(b.fringe_in)
+  l = LatElement(L=1.0, fringe_at=Fringe.EntranceEnd)
+  @test l.fringe_at == Fringe.EntranceEnd && isnothing(l.fringe_in) && isnothing(l.fringe_out)
   for fa in (Fringe.NoEnd, Fringe.EntranceEnd, Fringe.ExitEnd, Fringe.BothEnds)
-    @test Quadrupole(L=1.0, fringe_at=fa).fringe_at == fa
+    q = Quadrupole(L=1.0, fringe_at=fa)
+    @test q.fringe_at == fa && q.fringe_in == HardEdge() && q.fringe_out == HardEdge()
   end
 
   # Part of UniversalParams: properties, comparison, copies, scalarize, deval, written lattices
@@ -3740,12 +3737,15 @@ end
   @test Quadrupole(L=1.0) ≈ Quadrupole(L=1.0)
   @test !(Quadrupole(L=1.0) ≈ Quadrupole(L=1.0, fringe_in=HardEdge(alpha=0.2)))
   @test !(Quadrupole(L=1.0) ≈ Quadrupole(L=1.0, fringe_out=nothing))
+  @test !(Quadrupole(L=1.0) ≈ Quadrupole(L=1.0, fringe_at=Fringe.ExitEnd))
   @test deepcopy(up).fringe_in == HardEdge()
   @test Beamlines.scalarize(up).fringe_out == HardEdge()
   @test Beamlines.deval(up).fringe_in == HardEdge()
   bl = Beamline([Quadrupole(L=1.0, Kn1=0.1, fringe_in=HardEdge(alpha=0.3, max_multipole=4),
-                            fringe_out=nothing)]; species_ref=Species("electron"), pc_ref=1e9)
+                            fringe_out=nothing, fringe_at=Fringe.EntranceEnd)];
+                species_ref=Species("electron"), pc_ref=1e9)
   s = sprint(Beamlines.writebl, bl)
+  @test occursin("fringe_at=Fringe.EntranceEnd,", s)
   @test occursin("fringe_in=HardEdge(alpha=0.3, max_multipole=4),", s)
   @test occursin("fringe_out=nothing,", s)
   # A copy (InheritParams) has the models of its parent
