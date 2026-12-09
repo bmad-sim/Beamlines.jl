@@ -18,7 +18,7 @@ for (kind, tm) in ((:Solenoid, :SolenoidKick), (:SBend, :BendKick), (:Quadrupole
 
     Constructs a `LatElement` with `kind = "$($kind)"`. If `L != 0`, the default `tracking_method`
     is `$($tm)()`, else `Exact()`. The default `fringe_in` and `fringe_out` are
-    `$($(kind == :SBend ? "HardEdge(alpha=0)" : "HardEdge()"))`. Any of these in `kwargs`
+    `$($(kind == :SBend ? "HardEdge(moment=0)" : "HardEdge()"))`. Any of these in `kwargs`
     overrides the default.
 
     See the documentation for `LatElement`.
