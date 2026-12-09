@@ -3683,3 +3683,73 @@ end
   e.etilt1 = 0.1
   @test e.En1 == 1 && e.etilt1 == 0.1 && eltype(e.EMultipoleParams) == Float64
 end
+
+@testset "Fringe field models" begin
+  # HardEdge: moment (stored as Float64) and max_bmultipole (>= -1), positional or keywords
+  f = HardEdge()
+  @test f.moment === 0.125 && f.max_bmultipole === 2
+  @test HardEdge(moment=1//4, max_bmultipole=5) == HardEdge(0.25, 5)
+  @test HardEdge(0, 0).moment === 0.0
+  @test HardEdge(max_bmultipole=-1).max_bmultipole === -1
+  @test_throws ErrorException HardEdge(max_bmultipole=-2)
+  @test sprint(show, HardEdge(moment=0.3, max_bmultipole=4)) == "HardEdge(moment=0.3, max_bmultipole=4)"
+
+  # Defaults: none for a LatElement (like tracking_method), HardEdge() for the element kinds,
+  # HardEdge(moment=0) for SBend; any of them in the keywords overrides the default
+  @test isnothing(LatElement(L=1.0).fringe_in) && isnothing(LatElement(L=1.0).fringe_out)
+  @test LatElement(L=1.0).fringe_at == Fringe.BothEnds
+  for kind in (Solenoid, Quadrupole, Sextupole, Octupole, Multipole, Drift, VKicker, HKicker,
+               Kicker, RFCavity, CrabCavity, Marker, BPM, Patch, Map)
+    for L in (0.0, 1.0)
+      ele = kind(L=L)
+      @test ele.fringe_in == HardEdge() && ele.fringe_out == HardEdge()
+      @test ele.fringe_at == Fringe.BothEnds
+    end
+  end
+  @test SBend(L=1.0).fringe_in == HardEdge(moment=0) && SBend(L=1.0).fringe_out == HardEdge(moment=0)
+  b = SBend(L=1.0, fringe_in=HardEdge(moment=0.3))
+  @test b.fringe_in == HardEdge(moment=0.3) && b.fringe_out == HardEdge(moment=0)
+  q = Quadrupole(L=1.0, fringe_out=nothing)
+  @test q.fringe_in == HardEdge() && isnothing(q.fringe_out) && q.fringe_at == Fringe.BothEnds
+  @test_throws TypeError LatElement(L=1.0, fringe_at=true)
+
+  # fringe_at (stored) says which ends are included; setting it leaves the models unchanged, so
+  # ends can be turned off and on again
+  b = SBend(L=1.0, fringe_in=HardEdge(moment=0.3, max_bmultipole=1), fringe_at=Fringe.ExitEnd)
+  @test b.fringe_at == Fringe.ExitEnd
+  @test b.fringe_in == HardEdge(moment=0.3, max_bmultipole=1) && b.fringe_out == HardEdge(moment=0)
+  for fa in (Fringe.NoEnd, Fringe.EntranceEnd, Fringe.BothEnds)
+    b.fringe_at = fa
+    @test b.fringe_at == fa
+    @test b.fringe_in == HardEdge(moment=0.3, max_bmultipole=1) && b.fringe_out == HardEdge(moment=0)
+  end
+  b.fringe_in = nothing
+  @test b.fringe_at == Fringe.BothEnds && isnothing(b.fringe_in)
+  l = LatElement(L=1.0, fringe_at=Fringe.EntranceEnd)
+  @test l.fringe_at == Fringe.EntranceEnd && isnothing(l.fringe_in) && isnothing(l.fringe_out)
+  for fa in (Fringe.NoEnd, Fringe.EntranceEnd, Fringe.ExitEnd, Fringe.BothEnds)
+    q = Quadrupole(L=1.0, fringe_at=fa)
+    @test q.fringe_at == fa && q.fringe_in == HardEdge() && q.fringe_out == HardEdge()
+  end
+
+  # Part of UniversalParams: properties, comparison, copies, scalarize, deval, written lattices
+  up = Quadrupole(L=1.0).UniversalParams
+  @test all(in(propertynames(up)), (:fringe_in, :fringe_out, :fringe_at))
+  @test Quadrupole(L=1.0) ≈ Quadrupole(L=1.0)
+  @test !(Quadrupole(L=1.0) ≈ Quadrupole(L=1.0, fringe_in=HardEdge(moment=0.2)))
+  @test !(Quadrupole(L=1.0) ≈ Quadrupole(L=1.0, fringe_out=nothing))
+  @test !(Quadrupole(L=1.0) ≈ Quadrupole(L=1.0, fringe_at=Fringe.ExitEnd))
+  @test deepcopy(up).fringe_in == HardEdge()
+  @test Beamlines.scalarize(up).fringe_out == HardEdge()
+  @test Beamlines.deval(up).fringe_in == HardEdge()
+  bl = Beamline([Quadrupole(L=1.0, Kn1=0.1, fringe_in=HardEdge(moment=0.3, max_bmultipole=4),
+                            fringe_out=nothing, fringe_at=Fringe.EntranceEnd)];
+                species_ref=Species("electron"), pc_ref=1e9)
+  s = sprint(Beamlines.writebl, bl)
+  @test occursin("fringe_at=Fringe.EntranceEnd,", s)
+  @test occursin("fringe_in=HardEdge(moment=0.3, max_bmultipole=4),", s)
+  @test occursin("fringe_out=nothing,", s)
+  # A copy (InheritParams) has the models of its parent
+  qc = Beamlines.deepcopy_no_beamline(bl.line[1])
+  @test qc.fringe_in == HardEdge(moment=0.3, max_bmultipole=4)
+end

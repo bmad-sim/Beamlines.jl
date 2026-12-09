@@ -7,6 +7,62 @@ Defines which ends fringe field modelling should be included
 """
 @enumx Fringe::Int8 NoEnd BothEnds EntranceEnd ExitEnd
 
+"""
+    HardEdge(; moment=1/8, max_bmultipole=2)
+
+Hard-edge fringe field model of one end of a magnet: the field changes from zero to its value in
+the body at the end. To first order in the field, the edge map is the limit of a fringe field of
+zero length. Set it as the `fringe_in` (entrance) or `fringe_out` (exit) of an element.
+
+The edge of a dipole depends on how its fringe field varies with x. `moment` measures it, as
+the first moment of ∂²B_y/∂x² through the end: moment = (1/(2B0)) ∫ s ∂²B_y/∂x² ds, on axis, with
+s increasing into the magnet at either end (B0 the dipole field in the body). It acts only on
+magnets with a dipole field:
+
+- `moment = 0`: the fringe field does not depend on x (poles wide compared with the gap). Default
+  for `SBend`
+- `moment = 1/8`: the fringe field of a single cylindrical harmonic (no sextupole component).
+  Default for the other element kinds
+
+The edge is Forest's hard edge of a dipole (exact in the angles of the particle) and, for
+`moment != 0`, a term proportional to `moment` (to leading order in the angles). A normal dipole
+(`Kn0`) has horizontal poles, a skew dipole (`Ks0`) vertical poles, each with this `moment`, in the
+frame of the body of the element (rotated by `tilt_ref` and the alignment `tilt`).
+
+`max_bmultipole` (counted as in `Kn0`, `Kn1`, ...) is the highest multipole with an edge:
+
+| `max_bmultipole` | Edges                                         |
+|:-----------------|:----------------------------------------------|
+| -1               | solenoid                                      |
+| 0                | solenoid, dipole                              |
+| 1                | solenoid, dipole, quadrupole                  |
+| n                | solenoid, dipole, multipoles of orders 1 to n |
+
+Multipoles of order 1 (quadrupole) and higher have the hard edge of Forest and Milutinovic, to
+leading order. A solenoid has its hard edge. Face angles (`e1`, `e2` in `BendParams`) are part
+of the edge for any `max_bmultipole`: without an edge model, the field ends at the planes of the
+element ends. An electric dipole has the spin rotation of its edge.
+
+The horizontal edge focusing of a bend comes from its face angles, the vertical edge focusing from
+the dipole fringe field. So `max_bmultipole = -1` keeps the horizontal edge focusing and removes the
+vertical one, and an end left out by `fringe_at` has neither. Without face angles there is no edge
+focusing. With `moment != 0` the fringe field also changes the horizontal edge focusing.
+"""
+struct HardEdge
+  moment::Float64
+  max_bmultipole::Int
+  function HardEdge(moment, max_bmultipole)
+    max_bmultipole >= -1 || error("max_bmultipole of HardEdge must be >= -1")
+    return new(moment, max_bmultipole)
+  end
+end
+HardEdge(; moment=1/8, max_bmultipole=2) = HardEdge(moment, max_bmultipole)
+Base.show(io::IO, f::HardEdge) =
+  print(io, "HardEdge(moment=", f.moment, ", max_bmultipole=", f.max_bmultipole, ")")
+
+# Fringe field model of each end of an element of the given kind, unless set
+default_fringe(kind) = HardEdge(moment = kind == "SBend" ? 0.0 : 1/8)
+
 @kwdef mutable struct UniversalParams <: AbstractParams
   kind            = ""
   name            = ""
@@ -16,13 +72,16 @@ Defines which ends fringe field modelling should be included
   step            = 1  # PROTECTED FROM DIRECT SETS!
   step_meaning::StepMeaning.T = StepMeaning.NSteps # PROTECTED FROM DIRECT SETS!
   fringe_at::Fringe.T = Fringe.BothEnds
+  fringe_in       = nothing
+  fringe_out      = nothing
   rad_damping::Bool = false
   rad_fluctuations::Bool = false
 end
 
 param_replace(p::UniversalParams, key::Symbol, value) = (setproperty!(p, key, value); p)
 
-Base.propertynames(::UniversalParams) = (:kind, :name, :L, :tracking_method, :n_slices, :n_steps, :ds_step, :fringe_at, :rad_damping, :rad_fluctuations)
+Base.propertynames(::UniversalParams) = (:kind, :name, :L, :tracking_method, :n_slices, :n_steps,
+  :ds_step, :fringe_at, :fringe_in, :fringe_out, :rad_damping, :rad_fluctuations)
 
 function Base.setproperty!(up::UniversalParams, key::Symbol, value)
   if key == :step || key == :step_meaning
@@ -120,7 +179,9 @@ PROPS(::Type{UniversalParams}) = OrderedDict{String,String}(
   "kind" => "String specifing the \"kind\", of an element, e.g. \"Quadrupole\"",
   "name" => "The name of an element as a string",
   "L"    => "Length of the element [m]",
-  "fringe_at" => "A `Fringe` that specifies which, if any, element ends should include fringe field modelling. Default is `Fringe.BothEnds`",
+  "fringe_at" => "A `Fringe` that specifies which, if any, element ends should include fringe field modelling (with the models `fringe_in`, `fringe_out`). Default is `Fringe.BothEnds`",
+  "fringe_in" => "Fringe field model of the entrance end, used when `fringe_at` includes it: `nothing` (none) or a model, e.g. `HardEdge`. The element kind constructors set `HardEdge()` (`HardEdge(moment=0)` for `SBend`), a `LatElement` has `nothing`",
+  "fringe_out" => "Fringe field model of the exit end, as `fringe_in`",
   "n_steps" => "Number of integrator steps to take per element slice, default is 1",
   "ds_step" => "Length of each integrator step to take per element slice, such that `n_steps = ceil(L / n_slices / ds_step)`",
   "n_slices" => "Number of slices to split the element into in tracking, typically so that collective effects can be applied multiple times 
@@ -149,7 +210,7 @@ function Base.show(io::IO, a::UniversalParams)
   for field in fields
     if field == :step || field == :step_meaning
       continue
-    elseif field == :tracking_method
+    elseif field == :tracking_method || field == :fringe_in || field == :fringe_out
       tm = getproperty(a, field)
       print(io, " ", rpad(String(field), width), " = ", param_repr(Base.typename(typeof(tm)).wrapper), "(")
       subfields = fieldnames(typeof(tm))
@@ -163,10 +224,12 @@ function Base.show(io::IO, a::UniversalParams)
       else
         println(io, ")")
       end
-      if a.step_meaning == StepMeaning.NSteps
-        println(io, " ", rpad("n_steps", width), " = ", param_repr(a.n_steps))
-      elseif a.step_meaning == StepMeaning.DSStep
-        println(io, " ", rpad("ds_step", width), " = ", param_repr(a.ds_step))
+      if field == :tracking_method
+        if a.step_meaning == StepMeaning.NSteps
+          println(io, " ", rpad("n_steps", width), " = ", param_repr(a.n_steps))
+        elseif a.step_meaning == StepMeaning.DSStep
+          println(io, " ", rpad("ds_step", width), " = ", param_repr(a.ds_step))
+        end
       end
     else
       println(io, " ", rpad(String(field), width), " = ", param_repr(getproperty(a, field)))
@@ -181,6 +244,8 @@ function Base.isapprox(a::UniversalParams, b::UniversalParams)
         a.n_slices         == b.n_slices &&
         a.n_steps          == b.n_steps &&
         a.fringe_at        == b.fringe_at &&
+        a.fringe_in        == b.fringe_in &&
+        a.fringe_out       == b.fringe_out &&
         a.rad_damping      == b.rad_damping &&
         a.rad_fluctuations == b.rad_fluctuations
 end

@@ -1,8 +1,10 @@
 function create_element(kind, tm, L, kwargs)
+  f = default_fringe(kind)
   if L != 0
-    return LatElement(; L=L, kind=kind, tracking_method=tm, kwargs...)
+    return LatElement(; L=L, kind=kind, tracking_method=tm, fringe_in=f, fringe_out=f, kwargs...)
   else
-    return LatElement(; L=L, kind=kind, tracking_method=Exact(), kwargs...)
+    return LatElement(; L=L, kind=kind, tracking_method=Exact(), fringe_in=f, fringe_out=f,
+                      kwargs...)
   end
 end
 
@@ -15,7 +17,9 @@ for (kind, tm) in ((:Solenoid, :SolenoidKick), (:SBend, :BendKick), (:Quadrupole
         $($kind)(; L=0f0, kwargs...)
 
     Constructs a `LatElement` with `kind = "$($kind)"`. If `L != 0`, the default `tracking_method`
-    is `$($tm)()`, else `Exact()`. Any `tracking_method` in `kwargs` overrides the default.
+    is `$($tm)()`, else `Exact()`. The default `fringe_in` and `fringe_out` are
+    `$($(kind == :SBend ? "HardEdge(moment=0)" : "HardEdge()"))`. Any of these in `kwargs`
+    overrides the default.
 
     See the documentation for `LatElement`.
     """
@@ -29,7 +33,8 @@ for kind in (:Marker, :BPM, :Patch, :Map)
         $($kind)(; L=0f0, kwargs...)
 
     Constructs a `LatElement` with `kind = "$($kind)"`. The default `tracking_method` is `Exact()`
-    for any `L`. Any `tracking_method` in `kwargs` overrides the default.
+    for any `L`, the default `fringe_in` and `fringe_out` are `HardEdge()`. Any of these in `kwargs`
+    overrides the default.
 
     See the documentation for `LatElement`.
     """
@@ -41,8 +46,8 @@ end
     CrabCavity(; L=0f0, kwargs...)
 
 Constructs a `LatElement` with `kind = "CrabCavity"` and `is_crabcavity = true`. If `L != 0`, the
-default `tracking_method` is `SolenoidKick()`, else `Exact()`. Any `tracking_method` in `kwargs`
-overrides the default.
+default `tracking_method` is `SolenoidKick()`, else `Exact()`, the default `fringe_in` and
+`fringe_out` are `HardEdge()`. Any of these in `kwargs` overrides the default.
 
 See the documentation for `LatElement`.
 """
