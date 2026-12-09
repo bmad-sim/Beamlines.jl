@@ -210,7 +210,7 @@ function Base.show(io::IO, a::UniversalParams)
   for field in fields
     if field == :step || field == :step_meaning
       continue
-    elseif field == :tracking_method
+    elseif field == :tracking_method || field == :fringe_in || field == :fringe_out
       tm = getproperty(a, field)
       print(io, " ", rpad(String(field), width), " = ", param_repr(Base.typename(typeof(tm)).wrapper), "(")
       subfields = fieldnames(typeof(tm))
@@ -224,10 +224,12 @@ function Base.show(io::IO, a::UniversalParams)
       else
         println(io, ")")
       end
-      if a.step_meaning == StepMeaning.NSteps
-        println(io, " ", rpad("n_steps", width), " = ", param_repr(a.n_steps))
-      elseif a.step_meaning == StepMeaning.DSStep
-        println(io, " ", rpad("ds_step", width), " = ", param_repr(a.ds_step))
+      if field == :tracking_method
+        if a.step_meaning == StepMeaning.NSteps
+          println(io, " ", rpad("n_steps", width), " = ", param_repr(a.n_steps))
+        elseif a.step_meaning == StepMeaning.DSStep
+          println(io, " ", rpad("ds_step", width), " = ", param_repr(a.ds_step))
+        end
       end
     else
       println(io, " ", rpad(String(field), width), " = ", param_repr(getproperty(a, field)))
