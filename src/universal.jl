@@ -8,7 +8,7 @@ Defines which ends fringe field modelling should be included
 @enumx Fringe::Int8 NoEnd BothEnds EntranceEnd ExitEnd
 
 """
-    HardEdge(; alpha=1/8, max_multipole=2)
+    HardEdge(; alpha=1/8, max_bmultipole=2)
 
 Hard-edge fringe field model of one end of a magnet: the field changes from zero to its value in
 the body at the end. To first order in the field, the edge map is the limit of a fringe field of
@@ -24,28 +24,42 @@ size:
   the other element kinds
 
 For a measured fringe field, alpha = (1/(2B0)) ∫ s ∂²B_y/∂x² ds, integrated on axis through
-the end (B0 the field in the body). The edge is Forest's hard edge of a dipole (exact in the angles
-of the particle) and, for `alpha != 0`, a term proportional to `alpha` (to leading order in the
-angles). A normal dipole (`Kn0`) has horizontal poles, a skew dipole
-(`Ks0`) vertical poles, each with this `alpha`, in the frame of the body of the element (rotated by
-`tilt_ref` and the alignment `tilt`).
+the end with s increasing into the magnet, at either end (B0 the field in the body). The edge is
+Forest's hard edge of a dipole (exact in the angles of the particle) and, for `alpha != 0`, a term
+proportional to `alpha` (to leading order in the angles). A normal dipole (`Kn0`) has horizontal
+poles, a skew dipole (`Ks0`) vertical poles, each with this `alpha`, in the frame of the body of the
+element (rotated by `tilt_ref` and the alignment `tilt`).
 
-Multipoles of order 1 (quadrupole) to `max_multipole` (counted as in `Kn1`, `Kn2`, ...) have the
-hard edge of Forest and Milutinovic, to leading order. A solenoid has its hard edge. Face angles
-(`e1`, `e2` in `BendParams`) are part of the edge: without an edge model, the field ends at the
-planes of the element ends. An electric dipole has the spin rotation of its edge.
+`max_bmultipole` (counted as in `Kn0`, `Kn1`, ...) is the highest multipole with an edge:
+
+| `max_bmultipole` | Edges                                         |
+|:-----------------|:----------------------------------------------|
+| -1               | solenoid                                      |
+| 0                | solenoid, dipole                              |
+| 1                | solenoid, dipole, quadrupole                  |
+| n                | solenoid, dipole, multipoles of orders 1 to n |
+
+Multipoles of order 1 (quadrupole) and higher have the hard edge of Forest and Milutinovic, to
+leading order. A solenoid has its hard edge. Face angles (`e1`, `e2` in `BendParams`) are part
+of the edge for any `max_bmultipole`: without an edge model, the field ends at the planes of the
+element ends. An electric dipole has the spin rotation of its edge.
+
+The horizontal edge focusing of a bend comes from its face angles, the vertical edge focusing from
+the dipole fringe field. So `max_bmultipole = -1` keeps the horizontal edge focusing and removes the
+vertical one, and an end left out by `fringe_at` has neither. Without face angles there is no edge
+focusing. With `alpha != 0` the fringe field also changes the horizontal edge focusing.
 """
 struct HardEdge
   alpha::Float64
-  max_multipole::Int
-  function HardEdge(alpha, max_multipole)
-    max_multipole >= 0 || error("max_multipole of HardEdge must be >= 0")
-    return new(alpha, max_multipole)
+  max_bmultipole::Int
+  function HardEdge(alpha, max_bmultipole)
+    max_bmultipole >= -1 || error("max_bmultipole of HardEdge must be >= -1")
+    return new(alpha, max_bmultipole)
   end
 end
-HardEdge(; alpha=1/8, max_multipole=2) = HardEdge(alpha, max_multipole)
+HardEdge(; alpha=1/8, max_bmultipole=2) = HardEdge(alpha, max_bmultipole)
 Base.show(io::IO, f::HardEdge) =
-  print(io, "HardEdge(alpha=", f.alpha, ", max_multipole=", f.max_multipole, ")")
+  print(io, "HardEdge(alpha=", f.alpha, ", max_bmultipole=", f.max_bmultipole, ")")
 
 # Fringe field model of each end of an element of the given kind, unless set
 default_fringe(kind) = HardEdge(alpha = kind == "SBend" ? 0.0 : 1/8)
