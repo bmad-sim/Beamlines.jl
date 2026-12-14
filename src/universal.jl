@@ -8,26 +8,25 @@ Defines which ends fringe field modelling should be included
 @enumx Fringe::Int8 NoEnd BothEnds EntranceEnd ExitEnd
 
 """
-    HardEdge(; moment=1/8, max_bmultipole=2)
+    HardEdge(; cylindrical_dipole=true, max_bmultipole=2)
 
 Hard-edge fringe field model of one end of a magnet: the field changes from zero to its value in
 the body at the end. To first order in the field, the edge map is the limit of a fringe field of
 zero length. Set it as the `fringe_in` (entrance) or `fringe_out` (exit) of an element.
 
-The edge of a dipole depends on how its fringe field varies with x. `moment` measures it, as
-the first moment of ∂²B_y/∂x² through the end: moment = (1/(2B0)) ∫ s ∂²B_y/∂x² ds, on axis, with
-s increasing into the magnet at either end (B0 the dipole field in the body). It acts only on
-magnets with a dipole field:
+The edge of a dipole depends on how its fringe field varies with x. `cylindrical_dipole` chooses
+it, for the dipole field in the frame of the body of the element (rotated by `tilt_ref` and the
+alignment `tilt`):
 
-- `moment = 0`: the fringe field does not depend on x (poles wide compared with the gap). Default
-  for `SBend`
-- `moment = 1/8`: the fringe field of a single cylindrical harmonic (no sextupole component).
-  Default for the other element kinds
-
-The edge is Forest's hard edge of a dipole (exact in the angles of the particle) and, for
-`moment != 0`, a term proportional to `moment` (to leading order in the angles). A normal dipole
-(`Kn0`) has horizontal poles, a skew dipole (`Ks0`) vertical poles, each with this `moment`, in the
-frame of the body of the element (rotated by `tilt_ref` and the alignment `tilt`).
+- `false`: Forest's hard edge (exact in the angles of the particle) for the normal dipole `Kn0`:
+  the fringe field does not depend on x (poles wide compared with the gap). It is the bend edge of
+  PTC and Xsuite (`'full'`). A skew dipole `Ks0` has the edge of `true`, as in PTC: for a vertical
+  or rolled bend, roll it with `tilt_ref` (its body then has only `Kn0`). Default for `SBend`
+- `true`: the dipole (`Kn0` and `Ks0`) as order 0 of the multipole edges (PTC's, to leading order
+  in the angles): the fringe field of a single cylindrical harmonic (no sextupole component).
+  With a face angle e it is less accurate: against that field with the face, R43 is off by about
+  k tan(e)^3/4 (1.3% at e = 0.2), the second and third orders of the map by up to about
+  0.75 k tan(e)^2 and 0.75 k tan(e) (k = `Kn0`). Default for the other element kinds
 
 `max_bmultipole` (counted as in `Kn0`, `Kn1`, ...) is the highest multipole with an edge:
 
@@ -46,22 +45,23 @@ element ends. An electric dipole has the spin rotation of its edge.
 The horizontal edge focusing of a bend comes from its face angles, the vertical edge focusing from
 the dipole fringe field. So `max_bmultipole = -1` keeps the horizontal edge focusing and removes the
 vertical one, and an end left out by `fringe_at` has neither. Without face angles there is no edge
-focusing. With `moment != 0` the fringe field also changes the horizontal edge focusing.
+focusing. With `cylindrical_dipole = true` the fringe field also changes the horizontal edge
+focusing.
 """
 struct HardEdge
-  moment::Float64
+  cylindrical_dipole::Bool
   max_bmultipole::Int
-  function HardEdge(moment, max_bmultipole)
+  function HardEdge(cylindrical_dipole::Bool, max_bmultipole)
     max_bmultipole >= -1 || error("max_bmultipole of HardEdge must be >= -1")
-    return new(moment, max_bmultipole)
+    return new(cylindrical_dipole, max_bmultipole)
   end
 end
-HardEdge(; moment=1/8, max_bmultipole=2) = HardEdge(moment, max_bmultipole)
-Base.show(io::IO, f::HardEdge) =
-  print(io, "HardEdge(moment=", f.moment, ", max_bmultipole=", f.max_bmultipole, ")")
+HardEdge(; cylindrical_dipole=true, max_bmultipole=2) = HardEdge(cylindrical_dipole, max_bmultipole)
+Base.show(io::IO, f::HardEdge) = print(io, "HardEdge(cylindrical_dipole=", f.cylindrical_dipole,
+                                       ", max_bmultipole=", f.max_bmultipole, ")")
 
 # Fringe field model of each end of an element of the given kind, unless set
-default_fringe(kind) = HardEdge(moment = kind == "SBend" ? 0.0 : 1/8)
+default_fringe(kind) = HardEdge(cylindrical_dipole = kind != "SBend")
 
 @kwdef mutable struct UniversalParams <: AbstractParams
   kind            = ""
@@ -180,7 +180,7 @@ PROPS(::Type{UniversalParams}) = OrderedDict{String,String}(
   "name" => "The name of an element as a string",
   "L"    => "Length of the element [m]",
   "fringe_at" => "A `Fringe` that specifies which, if any, element ends should include fringe field modelling (with the models `fringe_in`, `fringe_out`). Default is `Fringe.BothEnds`",
-  "fringe_in" => "Fringe field model of the entrance end, used when `fringe_at` includes it: `nothing` (none) or a model, e.g. `HardEdge`. The element kind constructors set `HardEdge()` (`HardEdge(moment=0)` for `SBend`), a `LatElement` has `nothing`",
+  "fringe_in" => "Fringe field model of the entrance end, used when `fringe_at` includes it: `nothing` (none) or a model, e.g. `HardEdge`. The element kind constructors set `HardEdge()` (`HardEdge(cylindrical_dipole=false)` for `SBend`), a `LatElement` has `nothing`",
   "fringe_out" => "Fringe field model of the exit end, as `fringe_in`",
   "n_steps" => "Number of integrator steps to take per element slice, default is 1",
   "ds_step" => "Length of each integrator step to take per element slice, such that `n_steps = ceil(L / n_slices / ds_step)`",
