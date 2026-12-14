@@ -20,8 +20,8 @@ alignment `tilt`):
 
 - `false`: Forest's hard edge (exact in the angles of the particle) for the normal dipole `Kn0`:
   the fringe field does not depend on x (poles wide compared with the gap). It is the bend edge of
-  PTC and Xsuite (`'full'`). A skew dipole `Ks0` has the edge of `true`, as in PTC: for a vertical
-  or rolled bend, roll it with `tilt_ref` (its body then has only `Kn0`). Default for `SBend`
+  PTC. A skew dipole `Ks0` has the edge of `true`, as in PTC: for a vertical or rolled bend, roll
+  it with `tilt_ref` (its body then has only `Kn0`). Default for `SBend`
 - `true`: the dipole (`Kn0` and `Ks0`) as order 0 of the multipole edges (PTC's, to leading order
   in the angles): the fringe field of a single cylindrical harmonic (no sextupole component).
   With a face angle e it is less accurate: against that field with the face, R43 is off by about
