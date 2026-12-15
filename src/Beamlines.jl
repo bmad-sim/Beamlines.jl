@@ -68,6 +68,7 @@ export AbstractParams,
        withvalues,
 
        Fringe,
+       HardEdge,
        IBSModel,
 
        DriftKick, MatrixKick, BendKick, SolenoidKick, Implicit, Exact, 
