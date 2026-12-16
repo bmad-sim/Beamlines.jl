@@ -1,6 +1,6 @@
 # Beamlines
 
-## Up-to-date documentation is in [SciBmad](https://bmad-sim.github.io/SciBmad.jl/)
+## Up-to-date documentation is in [SciBmad](https://bmad-sim.github.io/SciBmad/)
 
 [![Stable](https://img.shields.io/badge/docs-stable-blue.svg)](https://bmad-sim.github.io/Beamlines.jl/stable/)
 [![Dev](https://img.shields.io/badge/docs-dev-blue.svg)](https://bmad-sim.github.io/Beamlines.jl/dev/)
