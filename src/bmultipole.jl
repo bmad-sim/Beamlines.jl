@@ -10,7 +10,8 @@
       error("Something went very wrong: BMultipoleParams not sorted by order. Please submit an issue to Beamlines.jl")
     end
     T = promote_type(eltype(n),eltype(s), eltype(tilt))
-    return new{T,length(n)}(
+    # (N from order: its length is in its type, known to inference also when n is not)
+    return new{T,length(order)}(
       convert(Vector{T}, n),
       convert(Vector{T}, s),
       convert(Vector{T}, tilt), 
