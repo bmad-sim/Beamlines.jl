@@ -42,7 +42,7 @@ julia> bl[qf].Kn1
 ```
 """
 function rawget(p::AbstractParams, key::Symbol)
-  hasfield(typeof(p), key) || error("Unable to rawget $key: $key is not an independent variable stored in $(nameof(typeof(p)))")
+  hasfield(typeof(p), key) || error(lazy"Unable to rawget $key: $key is not an independent variable stored in $(nameof(typeof(p)))")
   return getfield(p, key)
 end
 
@@ -122,12 +122,12 @@ Base.empty(h::ParamDict) = ParamDict()
 Base.copy(h::ParamDict) = (c = ParamDict(); merge!(c.dict, h.dict); c)
 
 Base.setindex!(h::ParamDict, v, key) = error("Incorrect key/value types for ParamDict")
-Base.setindex!(h::ParamDict, v, key::Type{<:AbstractParams}) = error("Incorrect value for $key: !($v isa $key)")
+Base.setindex!(h::ParamDict, v, key::Type{<:AbstractParams}) = error(lazy"Incorrect value for $key: !($v isa $key)")
 
 function Base.setindex!(h::ParamDict, v::AbstractParams, key::Type{<:AbstractParams})
   # 208 ns and 3 allocations to check that we set correctly
   # Parameter groups rarely added so perfectly fine
-  typeof(v) <: key || error("Key type $key does not match parameter group type $(typeof(v))")
+  typeof(v) <: key || error(lazy"Key type $key does not match parameter group type $(typeof(v))")
   h.dict[key] = v
   return h
 end

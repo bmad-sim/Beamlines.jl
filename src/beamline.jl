@@ -199,7 +199,7 @@ mutable struct Beamline <: _AbstractBeamline
     kwarg_syms = (:p_over_q_ref, :E_ref, :pc_ref, :dp_over_q_ref, :dE_ref, :dpc_ref)
     c = count(t->!isnothing(t), kwargs)
     if c > 1
-      error("Only one of $(kwarg_syms) can be specified")
+      error(lazy"Only one of $(kwarg_syms) can be specified")
     end
     
     if (c == 1 || !isnullspecies(species_ref)) # set occurring at Beamline ctor
@@ -215,7 +215,7 @@ mutable struct Beamline <: _AbstractBeamline
 
     for i in eachindex(bl.line)
       if i != 1 && haskey(getfield(line[i], :pdict), InitialBeamlineParams)
-        error("
+        error(lazy"
           Cannot construct Beamline: element $i contains an InitialBeamlineParams 
           which can only be placed in the first element of a Beamline. To include 
           reference energy/species changes in the middle of an accelerator, use the 
@@ -430,7 +430,7 @@ function trygetproperty(b::Beamline, key::Symbol)
   elseif key in (:line, :branch, :branch_index)
     field = getfield(b, key)
     if key in (:branch, :branch_index) && (field == -1 || field === NULL_BRANCH)
-      return GetError("Unable to get $key: Beamline is not in a Branch")
+      return GetError(lazy"Unable to get $key: Beamline is not in a Branch")
     else
       return field
     end
@@ -439,7 +439,7 @@ function trygetproperty(b::Beamline, key::Symbol)
     if length(b.line) < 1
       branch_index = getfield(b, :branch_index)
       if branch_index == -1 || branch_index == 1
-        return GetError("Unable to get $key: $key of the Beamline is not set nor inferrable")
+        return GetError(lazy"Unable to get $key: $key of the Beamline is not set nor inferrable")
       else
         return trygetproperty(getfield(b, :branch).beamlines[branch_index-1], key)
       end
@@ -448,13 +448,13 @@ function trygetproperty(b::Beamline, key::Symbol)
     end
 
   else
-    error("Unable to get property $key from Beamline: Beamline does not have this property")
+    error(lazy"Unable to get property $key from Beamline: Beamline does not have this property")
   end
 end
 
 function Base.setproperty!(b::Beamline, key::Symbol, value)
   if key in (:line, :branch, :branch_index)
-    error("Unable to set property $key: this field is protected")
+    error(lazy"Unable to set property $key: this field is protected")
   elseif key == :context
     if getfield(b, :branch_index) == -1
       setfield!(b, key, value)
@@ -463,12 +463,12 @@ function Base.setproperty!(b::Beamline, key::Symbol, value)
     end
   elseif key in (:E_ref, :pc_ref, :p_over_q_ref, :dE_ref, :dpc_ref, :dp_over_q_ref, :species_ref)
     if length(b.line) < 1
-      error("Unable to set $key of Beamline with no elements")
+      error(lazy"Unable to set $key of Beamline with no elements")
     else
       return setproperty!(first(b.line), key, value)
     end
   else
-    error("Unable to set property $key of Beamline: Beamline does not have this property")
+    error(lazy"Unable to set property $key of Beamline: Beamline does not have this property")
   end
 end
 
@@ -523,7 +523,7 @@ function Base.setproperty!(bp::BeamlineParams, key::Symbol, value)
     if bp.beamline_index == 1 # && !any(t->haskey(getfield(t, :pdict), InheritParams) && getfield(t, :pdict)[InheritParams].parent === ele, bp.beamline.line)
       return setproperty!(bp.beamline, key, value)
     else
-      error("
+      error(lazy"
         Property $key is a Beamline property, and therefore is only settable at 
         at the first element in a Beamline Consider setting $key at the Beamline 
         level (e.g. beamline.$key = $value), or setting this parameter in an element 
@@ -659,9 +659,9 @@ function rawget(ibp::InitialBeamlineParams, key::Symbol)
   elseif key in (:E_ref, :pc_ref, :p_over_q_ref, :dE_ref, :dpc_ref, :dp_over_q_ref)
     stored = refmeaning_to_sym(getfield(ibp, :ref_meaning))
     if isnothing(getfield(ibp, :ref))
-      error("Unable to rawget $key: $key is not an independent variable of this Beamline (it may be inherited from an upstream Beamline)")
+      error(lazy"Unable to rawget $key: $key is not an independent variable of this Beamline (it may be inherited from an upstream Beamline)")
     end
-    key == stored || error("Unable to rawget $key: $key is a dependent variable, computed from the independent variable $stored. Use rawget with :$stored instead")
+    key == stored || error(lazy"Unable to rawget $key: $key is a dependent variable, computed from the independent variable $stored. Use rawget with :$stored instead")
     return getfield(ibp, :ref)
   end
   return invoke(rawget, Tuple{AbstractParams,Symbol}, ibp, key)
@@ -683,25 +683,25 @@ function trygetproperty(ibp::InitialBeamlineParams, key::Symbol)
     if key == ref_meaning
       ref = trygetproperty(ibp, :ref)
       if ref isa GetError
-        return GetError("Unable to get $key: $key has not be set.")
+        return GetError(lazy"Unable to get $key: $key has not be set.")
       end
       return ref
     elseif key in (:p_over_q_ref, :E_ref, :pc_ref) && ref_meaning in (:p_over_q_ref, :E_ref, :pc_ref)
       species_ref = trygetproperty(ibp, :species_ref)
       if species_ref isa GetError
         # Make it more informative:
-        return GetError("
+        return GetError(lazy"
           Unable to get $key: stored is $ref_meaning and computing $key requires a species_ref,
           which has not been set.
         ")
       end
       ref = trygetproperty(ibp, :ref)
       if ref isa GetError
-        return GetError("Unable to get $key: $ref_meaning has not be set.")
+        return GetError(lazy"Unable to get $key: $ref_meaning has not be set.")
       end
       return ref_abs_convert(key, ref, ref_meaning, species_ref)
     else
-      return GetError("
+      return GetError(lazy"
         Unable to get property $key: InitialBeamlineParams has stored $(ibp.ref_meaning), and
         so property $key depends on an upstream Branch which has not been constructed yet.
       ")

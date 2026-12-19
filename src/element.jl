@@ -210,7 +210,7 @@ function _getproperty(ele::LatElement, key::Symbol, context::Context)
     #ret = getfield(ele, :pdict)
   elseif haskey(PARAMS_MAP, key)
     if is_protected(pdict, key)
-      error("Cannot get $(PARAMS_MAP[key]): parameter group is protected by ProtectParams. This can be unsafely-overridden using `unsafe_getparams`")
+      error(lazy"Cannot get $(PARAMS_MAP[key]): parameter group is protected by ProtectParams. This can be unsafely-overridden using `unsafe_getparams`")
     elseif haskey(pdict, PARAMS_MAP[key]) # To get parameters struct
       return getindex(pdict, PARAMS_MAP[key]) # NO DEVAL HERE!
     elseif haskey(pdict, InheritParams)
@@ -240,18 +240,19 @@ function _getproperty(ele::LatElement, key::Symbol, context::Context)
         setindex!(pdict, p, IgnoreParams)
         return p.ignore_params
       elseif PROPERTIES_MAP[key] == BeamlineParams
-        error("Unable to get $key: this LatElement is not in a Beamline. If you placed it in ",
-              "a Beamline `bl`, get it from its placement there: `bl[ele].$key` (placed once), ",
-              "or `bl[[ele]]` for all of its placements")
+        error(LazyString(
+          lazy"Unable to get $key: this LatElement is not in a Beamline. If you placed it in ",
+          lazy"a Beamline `bl`, get it from its placement there: `bl[ele].$key` (placed once), ",
+          "or `bl[[ele]]` for all of its placements"))
       end
       return getproperty(PROPERTIES_MAP[key](), key)
     end
   end
 
   if haskey(VIRTUAL_SETTER_MAP, key)
-    error("LatElement property $key is write-only")
+    error(lazy"LatElement property $key is write-only")
   else
-    error("Type LatElement has no property $key")
+    error(lazy"Type LatElement has no property $key")
   end
 end
 
@@ -268,7 +269,7 @@ function rawget(ele::LatElement, key::Symbol)
     else
       ibp = ele.InitialBeamlineParams
     end
-    isnothing(ibp) && error("Unable to rawget $key: $key is not an independent variable of this Beamline (it may be inherited from an upstream Beamline)")
+    isnothing(ibp) && error(lazy"Unable to rawget $key: $key is not an independent variable of this Beamline (it may be inherited from an upstream Beamline)")
     return rawget(ibp, key)
   end
   T = haskey(BMULTIPOLE_STRENGTH_MAP, key) ? BMultipoleParams :
@@ -276,7 +277,7 @@ function rawget(ele::LatElement, key::Symbol)
       key in (:harmon, :rf_frequency) ? RFParams : get(PROPERTIES_MAP, key, nothing)
   if isnothing(T)
     haskey(PARAMS_MAP, key) && return getproperty(ele, key) # Parameter groups are stored as they are
-    error("Unable to rawget $key: $key is not an independent variable")
+    error(lazy"Unable to rawget $key: $key is not an independent variable")
   end
   p = getproperty(ele, nameof(T))
   return isnothing(p) ? getproperty(ele, key) : rawget(p, key) # Default without the parameter group
@@ -287,7 +288,7 @@ function Base.setproperty!(ele::LatElement, key::Symbol, value)
   context = haskey(pdict, BeamlineParams) ? ((pdict[BeamlineParams]::BeamlineParams).beamline.context) : (DEFAULT_CONTEXT)
   if haskey(PARAMS_MAP, key) # Setting whole parameter struct
     if is_protected(pdict, key)
-      error("Cannot set $(PARAMS_MAP[key]): parameter group is protected by ProtectParams. This can be unsafely-overridden using `unsafe_getparams`")
+      error(lazy"Cannot set $(PARAMS_MAP[key]): parameter group is protected by ProtectParams. This can be unsafely-overridden using `unsafe_getparams`")
     elseif haskey(pdict, InheritParams) && !haskey(pdict, PARAMS_MAP[key])
       setproperty!(get_parent(pdict), key, value)
     else
@@ -302,7 +303,7 @@ function Base.setproperty!(ele::LatElement, key::Symbol, value)
       end
     end
   elseif is_protected(pdict, key)
-    error("Cannot set $key: property is protected by ProtectParams")
+    error(lazy"Cannot set $key: property is protected by ProtectParams")
   elseif haskey(VIRTUAL_SETTER_MAP, key) # Virtual properties override regular properties
     return VIRTUAL_SETTER_MAP[key](ele, key, context, value)
   elseif haskey(PROPERTIES_MAP, key)
@@ -321,9 +322,9 @@ function Base.setproperty!(ele::LatElement, key::Symbol, value)
     @noinline _setproperty!(pdict, p, key, value)
   else
     if haskey(VIRTUAL_GETTER_MAP, key)
-      error("LatElement property $key is read-only")
+      error(lazy"LatElement property $key is read-only")
     else
-      error("Type LatElement has no property $key")
+      error(lazy"Type LatElement has no property $key")
     end
   end
 end

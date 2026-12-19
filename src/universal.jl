@@ -85,10 +85,10 @@ Base.propertynames(::UniversalParams) = (:kind, :name, :L, :tracking_method, :n_
 
 function Base.setproperty!(up::UniversalParams, key::Symbol, value)
   if key == :step || key == :step_meaning
-    error("UniversalParams property $key is protected. Try setting n_steps or ds_step instead.")
+    error(lazy"UniversalParams property $key is protected. Try setting n_steps or ds_step instead.")
   elseif key == :n_steps
     if !isinteger(value)
-      error("Cannot set n_steps to be non-integer value: $value")
+      error(lazy"Cannot set n_steps to be non-integer value: $value")
     elseif value < 1
       error("Cannot set n_steps to be < 1")  
     elseif up.L == 0 && value != 1
@@ -110,7 +110,7 @@ function Base.setproperty!(up::UniversalParams, key::Symbol, value)
     end
   elseif key == :n_slices
     if !isinteger(value)
-      error("Cannot set n_slices to be non-integer value: $value")
+      error(lazy"Cannot set n_slices to be non-integer value: $value")
     elseif value < 1
       error("Cannot set n_slices to be < 1")
     elseif up.L == 0 && value != 1
@@ -169,7 +169,7 @@ end
 function rawget(up::UniversalParams, key::Symbol)
   if key in (:n_steps, :ds_step)
     stored = getfield(up, :step_meaning) == StepMeaning.NSteps ? :n_steps : :ds_step
-    key == stored || error("Unable to rawget $key: $key is a dependent variable, computed from the independent variable $stored. Use rawget with :$stored instead")
+    key == stored || error(lazy"Unable to rawget $key: $key is a dependent variable, computed from the independent variable $stored. Use rawget with :$stored instead")
     return getfield(up, :step)
   end
   return invoke(rawget, Tuple{AbstractParams,Symbol}, up, key)

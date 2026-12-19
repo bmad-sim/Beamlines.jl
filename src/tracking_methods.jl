@@ -11,7 +11,7 @@ for name in (:DriftKick, :MatrixKick, :BendKick, :SolenoidKick)
     opt_scheme::Bool
     function $name(order, opt_scheme) 
       if !(order in (2, 4, 6, 8, 10))
-        error("$($name) only supports orders 2, 4, 6, 8, and 10")
+        error(LazyString($name, " only supports orders 2, 4, 6, 8, and 10"))
       end
       return new{Int(order),Bool(opt_scheme)}(order, opt_scheme)
     end

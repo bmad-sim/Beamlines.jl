@@ -34,7 +34,7 @@ function _resolve_index(bl::Beamline, ele_or_idx)
   if ele_or_idx isa LatElement
     # Every placement: the element itself if it is in bl, else the elements made from it
     eles = ele_or_idx in bl ? LatElement[ele_or_idx] : findchildren(ele_or_idx, bl)
-    isempty(eles) && error("LatElement $(ele_or_idx.name) not found in beamline")
+    isempty(eles) && error(lazy"LatElement $(ele_or_idx.name) not found in beamline")
     return eles
   elseif ele_or_idx isa Integer
     return LatElement[bl[ele_or_idx]]
@@ -51,10 +51,11 @@ function Base.getindex(bl::Beamline, ele::LatElement)
     if length(children) == 1
       return children[1]
     elseif length(children) == 0
-      error("LatElement $(ele.name) not found in beamline")
+      error(lazy"LatElement $(ele.name) not found in beamline")
     else
-      error("LatElement $(repr(ele.name)) is placed $(length(children)) times in the Beamline: ",
-        "index with `[[ele]]` for all of them, or with one beamline index")
+      error(LazyString(
+        lazy"LatElement $(repr(ele.name)) is placed $(length(children)) times in the Beamline: ",
+        "index with `[[ele]]` for all of them, or with one beamline index"))
     end
   end
 end

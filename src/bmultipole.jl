@@ -119,7 +119,7 @@ function Base.getproperty(b::BMultipoleParams{T}, key::Symbol) where {T}
       #error("Unable to get $key: BMultipoleParams $b does not have a multipole of order $ord")
     end
   end
-  error("BMultipoleParams $b does not have property $key")
+  error(lazy"BMultipoleParams $b does not have property $key")
 end
 
 function rawget(b::BMultipoleParams, key::Symbol)
@@ -133,7 +133,7 @@ function rawget(b::BMultipoleParams, key::Symbol)
       return normal ? b.n[i] : b.s[i]
     end
     stored = BMULTIPOLE_STRENGTH_INVERSE_MAP[(normal, order, b.normalized[i], b.integrated[i])]
-    error("Unable to rawget $key: $key is a dependent variable, computed from the independent variable $stored. Use rawget with :$stored instead")
+    error(lazy"Unable to rawget $key: $key is a dependent variable, computed from the independent variable $stored. Use rawget with :$stored instead")
   elseif haskey(BMULTIPOLE_TILT_MAP, key)
     return getproperty(b, key)
   end
@@ -148,10 +148,10 @@ function Base.setproperty!(b::BMultipoleParams{T}, key::Symbol, value) where {T}
     if ord in b.order
       return b.tilt[o2i(b,ord)] = value
     else
-      error("Unable to set $key: BMultipoleParams $b does not have a multipole of order $ord")
+      error(lazy"Unable to set $key: BMultipoleParams $b does not have a multipole of order $ord")
     end
   end
-  error("BMultipoleParams $b does not have property $key")
+  error(lazy"BMultipoleParams $b does not have property $key")
 end
 
 Base.eltype(::BMultipoleParams{T}) where {T} = T
@@ -191,7 +191,7 @@ function addord(b1::BMultipoleParams{T,N0}, ord, nrm=true, intg=true) where {T,N
   if length(b1.order) == 0
     i = 1
   elseif ord in b1.order
-    error("Multipole order $ord already in BMultipoleParams $b1")
+    error(lazy"Multipole order $ord already in BMultipoleParams $b1")
   else
     i = findfirst(t->t>ord, b1.order)
     if isnothing(i)
@@ -236,7 +236,7 @@ Base.eltype(::Type{BMultipole{T}}) where {T} = T
 function Base.getindex(b::BMultipoleParams, order::Integer)
   i = o2i(b, order)
   if isnothing(i)
-    error("Order $order BMultipole not found in BMultipoleParams $b")
+    error(lazy"Order $order BMultipole not found in BMultipoleParams $b")
   end
   return BMultipole(b.n[i], b.s[i], b.tilt[i], order, b.normalized[i], b.integrated[i])
 end

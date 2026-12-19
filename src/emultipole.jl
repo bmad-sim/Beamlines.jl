@@ -102,7 +102,7 @@ function Base.getproperty(b::EMultipoleParams{T}, key::Symbol) where {T}
       #error("Unable to get $key: EMultipoleParams $b does not have a multipole of order $ord")
     end
   end
-  error("EMultipoleParams $b does not have property $key")
+  error(lazy"EMultipoleParams $b does not have property $key")
 end
 
 function rawget(b::EMultipoleParams, key::Symbol)
@@ -116,7 +116,7 @@ function rawget(b::EMultipoleParams, key::Symbol)
       return normal ? b.n[i] : b.s[i]
     end
     stored = EMULTIPOLE_STRENGTH_INVERSE_MAP[(normal, order, b.integrated[i])]
-    error("Unable to rawget $key: $key is a dependent variable, computed from the independent variable $stored. Use rawget with :$stored instead")
+    error(lazy"Unable to rawget $key: $key is a dependent variable, computed from the independent variable $stored. Use rawget with :$stored instead")
   elseif haskey(EMULTIPOLE_TILT_MAP, key)
     return getproperty(b, key)
   end
@@ -131,10 +131,10 @@ function Base.setproperty!(b::EMultipoleParams{T}, key::Symbol, value) where {T}
     if ord in b.order
       return b.etilt[o2i(b,ord)] = value
     else
-      error("Unable to set $key: EMultipoleParams $b does not have a multipole of order $ord")
+      error(lazy"Unable to set $key: EMultipoleParams $b does not have a multipole of order $ord")
     end
   end
-  error("EMultipoleParams $b does not have property $key")
+  error(lazy"EMultipoleParams $b does not have property $key")
 end
 
 Base.eltype(::EMultipoleParams{T}) where {T} = T
@@ -173,7 +173,7 @@ function addord(b1::EMultipoleParams{T,N0}, ord, intg=true) where {T,N0}
   if length(b1.order) == 0
     i = 1
   elseif ord in b1.order
-    error("Multipole order $ord already in EMultipoleParams $b1")
+    error(lazy"Multipole order $ord already in EMultipoleParams $b1")
   else
     i = findfirst(t->t>ord, b1.order)
     if isnothing(i)
@@ -215,7 +215,7 @@ Base.eltype(::Type{EMultipole{T}}) where {T} = T
 function Base.getindex(b::EMultipoleParams, order::Integer)
   i = o2i(b, order)
   if isnothing(i)
-    error("Order $order EMultipole not found in EMultipoleParams $b")
+    error(lazy"Order $order EMultipole not found in EMultipoleParams $b")
   end
   return EMultipole(b.n[i], b.s[i], b.etilt[i], order, b.integrated[i])
 end
