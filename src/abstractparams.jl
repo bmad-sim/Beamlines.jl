@@ -42,7 +42,7 @@ julia> bl[qf].Kn1
 ```
 """
 function rawget(p::AbstractParams, key::Symbol)
-  hasfield(typeof(p), key) || error("Unable to rawget $key: $key is not an independent variable stored in $(nameof(typeof(p)))")
+  hasfield(typeof(p), key) || error(lazy"Unable to rawget $key: $key is not an independent variable stored in $(nameof(typeof(p)))")
   return getfield(p, key)
 end
 
@@ -96,25 +96,43 @@ function Base.show(io::IO, a::AbstractParams)
 end
 
 # By making the key the AbstractParams type name, we always have a consistent internal definition
-const ParamDict = Dict{Type{<:AbstractParams}, AbstractParams}
+# A wrapper of a Dict, not an alias: setindex! methods for a Dict type would invalidate compiled
+# code of other packages that sets Dicts of abstract types
+struct ParamDict <: AbstractDict{Type{<:AbstractParams}, AbstractParams}
+  dict::Dict{Type{<:AbstractParams}, AbstractParams}
+  ParamDict() = new(Dict{Type{<:AbstractParams}, AbstractParams}())
+end
+
+function ParamDict(kv) # from pairs (a Dict, a generator, ...), with the checks of setindex!
+  h = ParamDict()
+  for (k, v) in kv
+    h[k] = v
+  end
+  return h
+end
+ParamDict(ps::Pair...) = ParamDict(ps)
+
+Base.length(h::ParamDict) = length(h.dict)
+Base.iterate(h::ParamDict) = iterate(h.dict)
+Base.iterate(h::ParamDict, i) = iterate(h.dict, i)
+Base.haskey(h::ParamDict, key) = haskey(h.dict, key)
+Base.getindex(h::ParamDict, key) = h.dict[key]
+Base.get(h::ParamDict, key, default) = get(h.dict, key, default)
+Base.get(f::Base.Callable, h::ParamDict, key) = get(f, h.dict, key)
+Base.delete!(h::ParamDict, key) = (delete!(h.dict, key); h)
+Base.pop!(h::ParamDict, key) = pop!(h.dict, key)
+Base.pop!(h::ParamDict, key, default) = pop!(h.dict, key, default)
+Base.empty!(h::ParamDict) = (empty!(h.dict); h)
+Base.empty(h::ParamDict) = ParamDict()
+Base.copy(h::ParamDict) = (c = ParamDict(); merge!(c.dict, h.dict); c)
+
 Base.setindex!(h::ParamDict, v, key) = error("Incorrect key/value types for ParamDict")
-Base.setindex!(h::ParamDict, v, key::Type{<:AbstractParams}) = error("Incorrect value for $key: !($v isa $key)")
+Base.setindex!(h::ParamDict, v, key::Type{<:AbstractParams}) = error(lazy"Incorrect value for $key: !($v isa $key)")
 
 function Base.setindex!(h::ParamDict, v::AbstractParams, key::Type{<:AbstractParams})
   # 208 ns and 3 allocations to check that we set correctly
   # Parameter groups rarely added so perfectly fine
-  typeof(v) <: key || error("Key type $key does not match parameter group type $(typeof(v))")
-  # The following is copy-pasted directly from Base dict.jl ==========
-  index, sh = Base.ht_keyindex2_shorthash!(h, key)
-
-  if index > 0
-    h.age += 1
-    @inbounds h.keys[index] = key
-    @inbounds h.vals[index] = v
-  else
-    @inbounds Base._setindex!(h, v, key, -index, sh)
-  end
-
+  typeof(v) <: key || error(lazy"Key type $key does not match parameter group type $(typeof(v))")
+  h.dict[key] = v
   return h
-  # ==================================================================
 end

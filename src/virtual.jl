@@ -52,7 +52,7 @@ function _get_BM_strength(ele, key, strength, normalized, integrated, stored_nor
       else
         # user asking for non-integrated strength of integrated BMultipole
         if L == 0
-          error("Unable to get $key of LatElement: Integrated multipole is stored, but the element length L = 0")
+          error(lazy"Unable to get $key of LatElement: Integrated multipole is stored, but the element length L = 0")
         end
         return strength/L
       end
@@ -60,9 +60,9 @@ function _get_BM_strength(ele, key, strength, normalized, integrated, stored_nor
   else
     if !isactive(ele.BeamlineParams)
       if stored_normalized == true
-        error("Unable to get $key of LatElement: Normalized multipole is stored, but the element is not within a Beamline with a set p_over_q_ref")
+        error(lazy"Unable to get $key of LatElement: Normalized multipole is stored, but the element is not within a Beamline with a set p_over_q_ref")
       else
-        error("Unable to get $key of LatElement: Unnormalized multipole is stored, but the element is not within a Beamline with a set p_over_q_ref")
+        error(lazy"Unable to get $key of LatElement: Unnormalized multipole is stored, but the element is not within a Beamline with a set p_over_q_ref")
       end
     end
     p_over_q_ref = _getproperty(ele, :p_over_q_ref, context)
@@ -81,7 +81,7 @@ function _get_BM_strength(ele, key, strength, normalized, integrated, stored_nor
           return strength/p_over_q_ref*L
         else
           if L == 0
-            error("Unable to get $key of LatElement: Integrated multipole is stored, but the element length L = 0")
+            error(lazy"Unable to get $key of LatElement: Integrated multipole is stored, but the element length L = 0")
           end
           return strength/p_over_q_ref/L
         end
@@ -90,7 +90,7 @@ function _get_BM_strength(ele, key, strength, normalized, integrated, stored_nor
           return strength*p_over_q_ref*L
         else
           if L == 0
-            error("Unable to get $key of LatElement: Integrated multipole is stored, but the element length L = 0")
+            error(lazy"Unable to get $key of LatElement: Integrated multipole is stored, but the element length L = 0")
           end
           return strength*p_over_q_ref/L
         end
@@ -151,7 +151,7 @@ function _set_BM_strength!(ele, context::Context, b::BMultipoleParams, key, valu
         old_sym = BMULTIPOLE_STRENGTH_INVERSE_MAP[(normal, order, b.normalized[i], b.integrated[i])]
         old_other_sym = BMULTIPOLE_STRENGTH_INVERSE_MAP[(!normal, order, b.normalized[i], b.integrated[i])]
         new_other_sym = BMULTIPOLE_STRENGTH_INVERSE_MAP[(!normal, order, !(b.normalized[i]), integrated)]
-        error("
+        error(lazy"
         Unable to set multipole $(key): currently stored is $(old_other_sym), and setting $(key) would 
         change the order $order multipole to have normalized=$normalized as the independent variable.
         The only consistent way to then update $(old_other_sym) is to set the value so the 
@@ -219,7 +219,7 @@ function _get_EM_strength(ele, key, strength, integrated, stored_integrated, con
     else
       # user asking for non-integrated strength of integrated EMultipole
       if L == 0
-        error("Unable to get $key of LatElement: Integrated multipole is stored, but the element length L = 0")
+        error(lazy"Unable to get $key of LatElement: Integrated multipole is stored, but the element length L = 0")
       end
       return strength/L
     end
@@ -381,7 +381,8 @@ function set_BM_independent!(ele::LatElement, ::Symbol, context::Context, value)
       if old_integrated != integrated
         L = _getproperty(ele, :L, context)
         if old_integrated == true
-          L != 0 || error("Unable to set change multipole order $order to have independent variable $sym: element length L = 0")
+          L != 0 || error(LazyString(lazy"Unable to set multipole order $order to have ",
+                                     "nonintegrated independent variables: element length L = 0"))
           n /= L
           s /= L
         else
@@ -490,7 +491,8 @@ function set_EM_independent!(ele::LatElement, ::Symbol, context::Context, value)
       if old_integrated != integrated
         L = _getproperty(ele, :L, context)
         if old_integrated == true
-          L != 0 || error("Unable to set change multipole order $order to have independent variable $sym: element length L = 0")
+          L != 0 || error(LazyString(lazy"Unable to set multipole order $order to have ",
+                                     "nonintegrated independent variables: element length L = 0"))
           n /= L
           s /= L
         else
@@ -549,7 +551,7 @@ function get_cavity_rate(ele::LatElement, key::Symbol, ::Context)
   else # Need to convert
     bp = ele.BeamlineParams
     if isnothing(bp)
-      error("Unable to get $key from LatElement: element is not in a Beamline and has harmon_master = $(rfp.harmon_master)")
+      error(lazy"Unable to get $key from LatElement: element is not in a Beamline and has harmon_master = $(rfp.harmon_master)")
     end
     bl = bp.beamline
     species = bl.species_ref
@@ -617,7 +619,7 @@ end
 # first does a get to check if type promotion needed
 function set_bl_params!(ele::LatElement, sym::Symbol, ::Context, value)
   if !isnothing(ele.BeamlineParams) && ele.beamline_index != 1
-    error("Unable to set $sym of an element that is in a beamline and not the first element of the beamline.")
+    error(lazy"Unable to set $sym of an element that is in a beamline and not the first element of the beamline.")
   end
 
   ibp = ele.InitialBeamlineParams
@@ -641,7 +643,7 @@ function set_bl_params!(ele::LatElement, sym::Symbol, ::Context, value)
 
   if sym in (:pc_ref, :E_ref) && value isa Number
     if value < 0
-      error("Negative value for $sym not allowed")
+      error(lazy"Negative value for $sym not allowed")
     end
   end
 
@@ -662,7 +664,7 @@ function inherit_from_upstream(beamline, key)
   else
     branch_index = getfield(beamline, :branch_index)
     if branch_index == -1 || branch_index == 1
-      return GetError("Unable to get $key: $key is not set nor inferrable")
+      return GetError(lazy"Unable to get $key: $key is not set nor inferrable")
     else
       return trygetproperty(getfield(beamline, :branch).beamlines[branch_index-1], key)
     end
@@ -674,7 +676,7 @@ function try_get_species_for(ele::LatElement, key::Symbol, ref_meaning::Symbol, 
   species_ref = try_get_bl_params(ele, :species_ref, context)
   if species_ref isa GetError
     # Make it more informative:
-    return GetError("
+    return GetError(lazy"
       Unable to get $key: stored is $ref_meaning and computing $key requires a species_ref,
       which has not been set nor is inferrable.
     ")
@@ -704,7 +706,7 @@ function try_get_bl_params(ele::LatElement, key::Symbol, context::Context)
   if !haskey(pdict, BeamlineParams) # not in a Beamline, just return ibp
     ibp = ele.InitialBeamlineParams
     if isnothing(ibp)
-      return GetError("Unable to get $key: $key is not set.")
+      return GetError(lazy"Unable to get $key: $key is not set.")
     else
       return trygetproperty(ibp, key)
     end
@@ -737,7 +739,7 @@ function try_get_bl_params(ele::LatElement, key::Symbol, context::Context)
     if branch_index > 1 && !isnullspecies(species_field)
       prev_species = trygetproperty(getfield(beamline, :branch).beamlines[branch_index-1], :species_ref)
       if !(prev_species isa GetError) && prev_species != species_field
-        return GetError("
+        return GetError(lazy"
           Unable to get $key: this Beamline changes species_ref from $(prev_species) to $(species_field)
           but does not set a reference (E_ref, pc_ref, p_over_q_ref or a delta), so $key is ambiguous.
           Set a reference on this Beamline whenever species_ref changes.
@@ -764,7 +766,7 @@ function try_get_bl_params(ele::LatElement, key::Symbol, context::Context)
   # related to the upstream Beamline (the start of this Beamline).
   branch_index = getfield(beamline, :branch_index)
   if branch_index == -1
-    return GetError("
+    return GetError(lazy"
       Unable to get property $key: because this Beamline has set $(ref_meaning),
       the property $key must be dependent on an upstream Beamline in a Branch, but 
       the Beamline is not in a Branch.
@@ -789,7 +791,7 @@ function try_get_bl_params(ele::LatElement, key::Symbol, context::Context)
   # ref0 = absolute value of the stored variable at the start of this Beamline
   ref0 = upstream_ref(beamline, branch_index, ref_meaning_abs, species_ref)
   if ref0 isa GetError
-    return GetError("
+    return GetError(lazy"
       Unable to get $key: stored is $ref_meaning and the upstream $ref_meaning_abs
       is not inferrable.
     ")
@@ -831,7 +833,7 @@ function try_get_bl_params(ele::LatElement, key::Symbol, context::Context)
   key_f = try_get_bl_params(ele, key_abs, context)
   key_i = trygetproperty(prev, key_abs)
   if key_f isa GetError || key_i isa GetError
-    return GetError("
+    return GetError(lazy"
       Unable to get $key: stored is $ref_meaning and $key is not inferrable.
     ")
   end
@@ -854,7 +856,7 @@ function ref_delta_convert(key, ref0, dref, ref_meaning, species_ref)
     elseif ref_meaning == :dp_over_q_ref
       return dR_to_dE(species_ref, ref0, dref)
     else
-      error("Unsupported conversion: $ref_meaning to $key")
+      error(lazy"Unsupported conversion: $ref_meaning to $key")
     end
   elseif key == :dpc_ref
     if ref_meaning == :dE_ref
@@ -862,7 +864,7 @@ function ref_delta_convert(key, ref0, dref, ref_meaning, species_ref)
     elseif ref_meaning == :dp_over_q_ref
       return dR_to_dpc(species_ref, dref)
     else
-      error("Unsupported conversion: $ref_meaning to $key")
+      error(lazy"Unsupported conversion: $ref_meaning to $key")
     end
   else
     if ref_meaning == :dpc_ref
@@ -870,7 +872,7 @@ function ref_delta_convert(key, ref0, dref, ref_meaning, species_ref)
     elseif ref_meaning == :dE_ref
       return dE_to_dR(species_ref, ref0, dref)
     else
-      error("Unsupported conversion: $ref_meaning to $key")
+      error(lazy"Unsupported conversion: $ref_meaning to $key")
     end
   end
 end
@@ -882,7 +884,7 @@ function ref_abs_convert(key, ref, ref_meaning, species_ref)
     elseif ref_meaning == :p_over_q_ref
       return R_to_E(species_ref, ref)
     else
-      error("Unsupported conversion: $ref_meaning to $key")
+      error(lazy"Unsupported conversion: $ref_meaning to $key")
     end
   elseif key == :pc_ref
     if ref_meaning == :E_ref
@@ -890,7 +892,7 @@ function ref_abs_convert(key, ref, ref_meaning, species_ref)
     elseif ref_meaning == :p_over_q_ref
       return R_to_pc(species_ref, ref)
     else
-      error("Unsupported conversion: $ref_meaning to $key")
+      error(lazy"Unsupported conversion: $ref_meaning to $key")
     end
   else
     if ref_meaning == :pc_ref
@@ -898,7 +900,7 @@ function ref_abs_convert(key, ref, ref_meaning, species_ref)
     elseif ref_meaning == :E_ref
       return E_to_R(species_ref, ref)
     else
-      error("Unsupported conversion: $ref_meaning to $key")
+      error(lazy"Unsupported conversion: $ref_meaning to $key")
     end
   end
 end

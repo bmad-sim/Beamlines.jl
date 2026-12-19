@@ -24,8 +24,8 @@ const Lattice = _Lattice{Branch}
 const NULL_LATTICE = Lattice(Branch[])
 const NULL_BRANCH = Branch(Beamline[])
 
-Base.show(io::IO, ::Type{Branch}) = print(io, "Branch")
-Base.show(io::IO, ::Type{Lattice}) = print(io, "Lattice")
+# (Branch and Lattice print as such without show methods for the types: Julia prints the aliases.
+# Such methods invalidated all of Base's code that prints types, ~11000 method instances)
 
 #---------------------------------------------------------------------------------------------------
 
@@ -231,7 +231,7 @@ function _Branch{T}(
       append!(beamlines, (copy(bl) for bl in item.beamlines))
       i += 1
     else
-      error("Unable to construct Branch: entry $i of elements is a $(typeof(item)). Entries must be LatElements, Beamlines, or Branches.")
+      error(lazy"Unable to construct Branch: entry $i of elements is a $(typeof(item)). Entries must be LatElements, Beamlines, or Branches.")
     end
   end
 
@@ -279,12 +279,12 @@ function trygetproperty(b::Branch, key::Symbol)
   elseif key in (:beamlines, :lattice, :lattice_index, :name)
     field = getfield(b, key)
     if key in (:lattice, :lattice_index) && (field == -1 || field === NULL_LATTICE)
-      return GetError("Unable to get $key: Branch is not in a Lattice")
+      return GetError(lazy"Unable to get $key: Branch is not in a Lattice")
     else
       return field
     end
   else
-    error("Unable to get property $key from Branch: Branch does not have this property")
+    error(lazy"Unable to get property $key from Branch: Branch does not have this property")
   end
 end
 
@@ -298,9 +298,9 @@ function Base.setproperty!(b::Branch, key::Symbol, value)
       setfield!(getfield(b, :lattice), :context, value)
     end
   elseif key in (:beamlines, :lattice, :lattice_index)
-    error("Unable to set property $key: this field is protected")
+    error(lazy"Unable to set property $key: this field is protected")
   else
-    error("Unable to set property $key of Branch: Branch does not have this property")
+    error(lazy"Unable to set property $key of Branch: Branch does not have this property")
   end
 end
 
@@ -356,9 +356,9 @@ function Base.setproperty!(lat::Lattice, key::Symbol, value)
   elseif key == :context
     setfield!(lat, :context, value)
   elseif key == :branches
-    error("Unable to set property $key: this field is protected")
+    error(lazy"Unable to set property $key: this field is protected")
   else
-    error("Unable to set property $key of Lattice: Lattice does not have this property")
+    error(lazy"Unable to set property $key of Lattice: Lattice does not have this property")
   end
 end
 

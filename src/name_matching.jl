@@ -108,7 +108,7 @@ function _lex_match_str(str::AbstractString, is_regex::Bool)
     if is_regex
       j = nextind(s, i)
       if c == '\\'
-        j > lastindex(s) && error("Match string ends with a backslash: $str")
+        j > lastindex(s) && error(lazy"Match string ends with a backslash: $str")
         if s[j] == 'Q'  # \Q...\E quotes everything in between
           k = findnext("\\E", s, j)
           stop = isnothing(k) ? lastindex(s) : last(k)
@@ -119,7 +119,7 @@ function _lex_match_str(str::AbstractString, is_regex::Bool)
         continue
       elseif c == '['
         stop = _regex_class_end(s, i)
-        isnothing(stop) && error("Unterminated character class in match string: $str")
+        isnothing(stop) && error(lazy"Unterminated character class in match string: $str")
         print(buf, SubString(s, i, stop)); i = nextind(s, stop)
         continue
       elseif c == '{'
@@ -132,18 +132,18 @@ function _lex_match_str(str::AbstractString, is_regex::Bool)
         depth += 1
       elseif c == ')'
         depth -= 1
-        depth < 0 && error("Unbalanced parentheses in match string: $str")
+        depth < 0 && error(lazy"Unbalanced parentheses in match string: $str")
       end
     end
 
     rest = SubString(s, i)  # Not used in the closure below as `i` since that would box `i`.
     if depth == 0 && startswith(rest, ">>>")
-      error("Lattice qualification (using \">>>\") is not supported. Match string: $str")
+      error(lazy"Lattice qualification (using \">>>\") is not supported. Match string: $str")
     end
     op = depth > 0 ? nothing : findfirst(op -> startswith(rest, op), _MATCH_OPS)
     if isnothing(op)
       if c == '>' && depth == 0
-        error("Parameter matching (using \">\") is not supported. Match string: $str")
+        error(lazy"Parameter matching (using \">\") is not supported. Match string: $str")
       end
       print(buf, c); i = nextind(s, i)
     else
@@ -153,7 +153,7 @@ function _lex_match_str(str::AbstractString, is_regex::Bool)
     end
   end
 
-  depth == 0 || error("Unbalanced parentheses in match string: $str")
+  depth == 0 || error(lazy"Unbalanced parentheses in match string: $str")
   push!(texts, strip(String(take!(buf))))
   return texts, ops
 end
@@ -230,7 +230,7 @@ is a `Regex`, `text` is compiled with the flags of the match string, anchored at
 Otherwise `text` is a Bmad wild card pattern converted by `_wildcard_regex`.
 """
 function _name_regex(nm::_NameMatcher, text::AbstractString)
-  isempty(text) && error("Blank name in match string: $(nm.str)")
+  isempty(text) && error(lazy"Blank name in match string: $(nm.str)")
   if nm.is_regex
     try
       anchored = nm.compile_options | Base.PCRE.ANCHORED | Base.PCRE.ENDANCHORED
@@ -240,7 +240,7 @@ function _name_regex(nm::_NameMatcher, text::AbstractString)
       err isa ErrorException || rethrow()
       msg = replace(err.msg, r"^PCRE compilation error: " => "")
       hint = startswith(text, '*') ? " (With a Regex, use \".*\" to match any name.)" : ""
-      error("Invalid regular expression \"$text\" in match string $(nm.str): $msg.$hint")
+      error(lazy"Invalid regular expression \"$text\" in match string $(nm.str): $msg.$hint")
     end
   else
     return _wildcard_regex(text)
@@ -299,7 +299,7 @@ function _parse_ele_atom(nm::_NameMatcher, texts::Vector{String}, ops::Vector{St
   order = (">>", "::", "#")
   ranks = [findfirst(==(op), order) for op in ops]
   if !issorted(ranks; lt = <=)
-    error("Malformed element match. Syntax is \"{branch>>}{kind::}name{#N}\". Match string: $(nm.str)")
+    error(lazy"Malformed element match. Syntax is \"{branch>>}{kind::}name{#N}\". Match string: $(nm.str)")
   end
   part(op) = (i = findfirst(==(op), ops); isnothing(i) ? nothing : texts[i])
 
@@ -307,15 +307,17 @@ function _parse_ele_atom(nm::_NameMatcher, texts::Vector{String}, ops::Vector{St
   kind = part("::")
   instance = 0
   if "#" in ops
-    _is_index(texts[end]) || error("\"#\" must be followed by an integer. Match string: $(nm.str)")
+    _is_index(texts[end]) ||
+      error(lazy"\"#\" must be followed by an integer. Match string: $(nm.str)")
     instance = parse(Int, texts[end])
-    instance > 0 || error("Instance number after \"#\" must be positive. Match string: $(nm.str)")
+    instance > 0 ||
+      error(lazy"Instance number after \"#\" must be positive. Match string: $(nm.str)")
     name = texts[end-1]
   else
     name = texts[end]
   end
 
-  !isnothing(kind) && isempty(kind) && error("Blank element kind in match string: $(nm.str)")
+  !isnothing(kind) && isempty(kind) && error(lazy"Blank element kind in match string: $(nm.str)")
   index = _is_index(name) ? parse(Int, name) : 0
   return _EleAtom(isnothing(branch) ? nothing : _name_regex(nm, branch),
                   kind,
@@ -377,8 +379,9 @@ function _eval_ele_range(lines::Vector{_SearchLine}, a1::_EleAtom, a2::_EleAtom,
     ix2 = [ix for (l, ix) in ids2 if l == il]
     line = lines[il]
     for (end_str, ixs) in (("Start", ix1), ("End", ix2))
-      length(ixs) == 1 || error("$end_str of range matches multiple elements in $(_line_str(line)). " *
-                                "Match string: $(nm.str)")
+      length(ixs) == 1 || error(LazyString(
+        lazy"$end_str of range matches multiple elements in $(_line_str(line)). ",
+        lazy"Match string: $(nm.str)"))
     end
     i1, i2 = ix1[1], ix2[1]
     range = i1 <= i2 ? (i1:i2) : [i1:length(line.eles); 1:i2]  # Wrap around the end
@@ -485,7 +488,7 @@ function findelements(where::Union{Lattice,Branch,Beamline},
     atoms = [_parse_ele_atom(nm, t, o) for (t, o) in pieces]
     length(atoms) == 1 && return _eval_ele_atom(lines, atoms[1])
     length(atoms) == 2 && return _eval_ele_range(lines, atoms[1], atoms[2], nm)
-    error("Malformed range with more than one \":\". Match string: $(nm.str)")
+    error(lazy"Malformed range with more than one \":\". Match string: $(nm.str)")
   end
 
   return LatElement[lines[il].eles[ix] for (il, ix) in _eval_match_str(atom_ids, nm, texts, ops)]
@@ -519,7 +522,7 @@ function findbranches(lat::Lattice, pattern::Union{AbstractString,Regex})
   texts, ops = _lex_match_str(nm.str, nm.is_regex)
 
   function atom_ids(texts, ops)
-    isempty(ops) || error("Malformed branch match. Must be a branch name or index. Match string: $(nm.str)")
+    isempty(ops) || error(lazy"Malformed branch match. Must be a branch name or index. Match string: $(nm.str)")
     index = _is_index(texts[1]) ? parse(Int, texts[1]) : 0
     br_regex = index > 0 ? nothing : _name_regex(nm, texts[1])
     return [(1, ib) for (ib, br) in enumerate(lat.branches)
@@ -575,7 +578,7 @@ function Base.getindex(lat::Lattice, pattern::Union{AbstractString,Regex})
   nm = _NameMatcher(pattern)
   _, ops = _lex_match_str(nm.str, nm.is_regex)
   if !all(op -> op in (",", "&"), ops)
-    error("$(repr(pattern)) is an element match. Use lat[:, $(repr(pattern))] to search for elements.")
+    error(lazy"$(repr(pattern)) is an element match. Use lat[:, $(repr(pattern))] to search for elements.")
   end
   return findbranches(lat, pattern)
 end

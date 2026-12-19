@@ -142,5 +142,10 @@ include("io.jl")
 # include("bits/bitsline.jl")
 # include("bits/bitselement.jl")
 
+# Properties by a name known only at run time (e.g. from the REPL). These instances are inferred
+# (and inlined) while this package precompiles, so their compiled code must come from here: a
+# package depending on this one cannot add it (SciBmad's precompile workload covers the rest).
+precompile(getproperty, (LatElement, Symbol))
+precompile(getproperty, (BeamlineParams, Symbol))
 
 end

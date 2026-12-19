@@ -141,7 +141,7 @@ function rawget(rfp::RFParams, key::Symbol)
       return 0f0 # Default
     end
     stored = rate_meaning == RateMeaning.Harmon ? :harmon : :rf_frequency
-    key == stored || error("Unable to rawget $key: $key is a dependent variable, computed from the independent variable $stored. Use rawget with :$stored instead")
+    key == stored || error(lazy"Unable to rawget $key: $key is a dependent variable, computed from the independent variable $stored. Use rawget with :$stored instead")
     return getfield(rfp, :rate)
   end
   return invoke(rawget, Tuple{AbstractParams,Symbol}, rfp, key)

@@ -14,5 +14,5 @@ function PROPSDOC(::Type{T}) where {T}
 end
 
 struct GetError
-  msg::String
+  msg::AbstractString # (a LazyString: formatted only if it is shown)
 end
