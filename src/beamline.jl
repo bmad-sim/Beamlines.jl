@@ -397,6 +397,9 @@ Base.copy(bl::Beamline) = Beamline(bl)
 Base.propertynames(::Beamline) = (:line, :branch, :branch_index, :context, :p_over_q_ref, :E_ref, :pc_ref, :dp_over_q_ref, :dE_ref, :dpc_ref, :species_ref)
 
 function Base.getproperty(b::Beamline, key::Symbol)
+  # Fields first, so that inference knows their types (trygetproperty does not constant-fold)
+  key === :line && return getfield(b, :line)
+  key === :context && return _context(b)
   prop = trygetproperty(b, key)
   if prop isa GetError
     error(prop.msg)
