@@ -24,8 +24,8 @@ const Lattice = _Lattice{Branch}
 const NULL_LATTICE = Lattice(Branch[])
 const NULL_BRANCH = Branch(Beamline[])
 
-Base.show(io::IO, ::Type{Branch}) = print(io, "Branch")
-Base.show(io::IO, ::Type{Lattice}) = print(io, "Lattice")
+# (Branch and Lattice print as such without show methods for the types: Julia prints the aliases.
+# Such methods invalidated all of Base's code that prints types, ~11000 method instances)
 
 #---------------------------------------------------------------------------------------------------
 
