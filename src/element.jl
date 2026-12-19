@@ -283,7 +283,9 @@ function rawget(ele::LatElement, key::Symbol)
   return isnothing(p) ? getproperty(ele, key) : rawget(p, key) # Default without the parameter group
 end
 
-function Base.setproperty!(ele::LatElement, key::Symbol, value)
+# (@nospecialize: the value only goes to calls dispatched at run time, so one compiled instance
+# serves all value types instead of one per type)
+function Base.setproperty!(ele::LatElement, key::Symbol, @nospecialize(value))
   pdict = getfield(ele, :pdict)
   context = haskey(pdict, BeamlineParams) ? ((pdict[BeamlineParams]::BeamlineParams).beamline.context) : (DEFAULT_CONTEXT)
   if haskey(PARAMS_MAP, key) # Setting whole parameter struct
