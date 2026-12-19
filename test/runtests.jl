@@ -43,6 +43,23 @@ using ForwardDiff, GTPSA, ReverseDiff
   @test_throws ErrorException getfield(ele, :pdict)[1] = up_new
   @test_throws ErrorException getfield(ele, :pdict)[UniversalParams] = 10.0
 
+  # ParamDict: an AbstractDict (its own type, not an alias of Dict) with the same checks
+  let
+    PD = Beamlines.ParamDict
+    pd = PD(UniversalParams => UniversalParams(L=1.0))
+    @test pd isa AbstractDict && length(pd) == 1 && haskey(pd, UniversalParams)
+    @test PD(k => v for (k, v) in pd) == pd == copy(pd) == PD(Dict(pd))
+    @test_throws ErrorException PD(BendParams => UniversalParams())
+    @test get(() -> 0, pd, BendParams) == 0 && get(pd, BendParams, 1) == 1
+    @test pop!(copy(pd), UniversalParams) === pd[UniversalParams]
+    @test pop!(copy(pd), BendParams, 2) == 2
+    @test isempty(empty!(copy(pd))) && empty(pd) isa PD && isempty(empty(pd))
+    @test filter(kv -> true, pd) isa PD
+    AP = Beamlines.AbstractParams
+    d = Dict{Type{<:AP},AP}(UniversalParams => UniversalParams(L=2.0))
+    @test LatElement(d).L == 2.0
+  end
+
   @test !isactive(ele.BendParams)
   @test ele.g_ref == 0 # Default value
   ele.g_ref = g_ref
@@ -210,6 +227,14 @@ using ForwardDiff, GTPSA, ReverseDiff
   @test (; order=3, integrated=false) in EM_indep2
   @test (; order=2, integrated=true) in EM_indep2
   @test ele.En2 == 1.2
+
+  # Integrated strengths of an element of zero length cannot become nonintegrated
+  thin = Multipole(Kn1L=0.1, En1L=0.1)
+  msg = "Unable to set multipole order 2 to have nonintegrated independent variables: " *
+        "element length L = 0"
+  bm_indep = [(; order=2, normalized=true, integrated=false)] # (Kn1L is order 2)
+  @test_throws ErrorException(msg) thin.BM_independent = bm_indep
+  @test_throws ErrorException(msg) thin.EM_independent = [(; order=2, integrated=false)]
 
   ele.BMultipoleParams = nothing
   ele.L = 5.0f0

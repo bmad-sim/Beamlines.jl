@@ -103,13 +103,14 @@ struct ParamDict <: AbstractDict{Type{<:AbstractParams}, AbstractParams}
   ParamDict() = new(Dict{Type{<:AbstractParams}, AbstractParams}())
 end
 
-function ParamDict(ps::Pair...)
+function ParamDict(kv) # from pairs (a Dict, a generator, ...), with the checks of setindex!
   h = ParamDict()
-  for (k, v) in ps
+  for (k, v) in kv
     h[k] = v
   end
   return h
 end
+ParamDict(ps::Pair...) = ParamDict(ps)
 
 Base.length(h::ParamDict) = length(h.dict)
 Base.iterate(h::ParamDict) = iterate(h.dict)
@@ -117,7 +118,11 @@ Base.iterate(h::ParamDict, i) = iterate(h.dict, i)
 Base.haskey(h::ParamDict, key) = haskey(h.dict, key)
 Base.getindex(h::ParamDict, key) = h.dict[key]
 Base.get(h::ParamDict, key, default) = get(h.dict, key, default)
+Base.get(f::Base.Callable, h::ParamDict, key) = get(f, h.dict, key)
 Base.delete!(h::ParamDict, key) = (delete!(h.dict, key); h)
+Base.pop!(h::ParamDict, key) = pop!(h.dict, key)
+Base.pop!(h::ParamDict, key, default) = pop!(h.dict, key, default)
+Base.empty!(h::ParamDict) = (empty!(h.dict); h)
 Base.empty(h::ParamDict) = ParamDict()
 Base.copy(h::ParamDict) = (c = ParamDict(); merge!(c.dict, h.dict); c)
 

@@ -381,7 +381,8 @@ function set_BM_independent!(ele::LatElement, ::Symbol, context::Context, value)
       if old_integrated != integrated
         L = _getproperty(ele, :L, context)
         if old_integrated == true
-          L != 0 || error(lazy"Unable to set change multipole order $order to have independent variable $sym: element length L = 0")
+          L != 0 || error(LazyString(lazy"Unable to set multipole order $order to have ",
+                                     "nonintegrated independent variables: element length L = 0"))
           n /= L
           s /= L
         else
@@ -490,7 +491,8 @@ function set_EM_independent!(ele::LatElement, ::Symbol, context::Context, value)
       if old_integrated != integrated
         L = _getproperty(ele, :L, context)
         if old_integrated == true
-          L != 0 || error(lazy"Unable to set change multipole order $order to have independent variable $sym: element length L = 0")
+          L != 0 || error(LazyString(lazy"Unable to set multipole order $order to have ",
+                                     "nonintegrated independent variables: element length L = 0"))
           n /= L
           s /= L
         else
