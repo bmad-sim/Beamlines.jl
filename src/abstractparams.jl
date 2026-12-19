@@ -96,7 +96,31 @@ function Base.show(io::IO, a::AbstractParams)
 end
 
 # By making the key the AbstractParams type name, we always have a consistent internal definition
-const ParamDict = Dict{Type{<:AbstractParams}, AbstractParams}
+# A wrapper of a Dict, not an alias: setindex! methods for a Dict type would invalidate compiled
+# code of other packages that sets Dicts of abstract types
+struct ParamDict <: AbstractDict{Type{<:AbstractParams}, AbstractParams}
+  dict::Dict{Type{<:AbstractParams}, AbstractParams}
+  ParamDict() = new(Dict{Type{<:AbstractParams}, AbstractParams}())
+end
+
+function ParamDict(ps::Pair...)
+  h = ParamDict()
+  for (k, v) in ps
+    h[k] = v
+  end
+  return h
+end
+
+Base.length(h::ParamDict) = length(h.dict)
+Base.iterate(h::ParamDict) = iterate(h.dict)
+Base.iterate(h::ParamDict, i) = iterate(h.dict, i)
+Base.haskey(h::ParamDict, key) = haskey(h.dict, key)
+Base.getindex(h::ParamDict, key) = h.dict[key]
+Base.get(h::ParamDict, key, default) = get(h.dict, key, default)
+Base.delete!(h::ParamDict, key) = (delete!(h.dict, key); h)
+Base.empty(h::ParamDict) = ParamDict()
+Base.copy(h::ParamDict) = (c = ParamDict(); merge!(c.dict, h.dict); c)
+
 Base.setindex!(h::ParamDict, v, key) = error("Incorrect key/value types for ParamDict")
 Base.setindex!(h::ParamDict, v, key::Type{<:AbstractParams}) = error("Incorrect value for $key: !($v isa $key)")
 
@@ -104,17 +128,6 @@ function Base.setindex!(h::ParamDict, v::AbstractParams, key::Type{<:AbstractPar
   # 208 ns and 3 allocations to check that we set correctly
   # Parameter groups rarely added so perfectly fine
   typeof(v) <: key || error("Key type $key does not match parameter group type $(typeof(v))")
-  # The following is copy-pasted directly from Base dict.jl ==========
-  index, sh = Base.ht_keyindex2_shorthash!(h, key)
-
-  if index > 0
-    h.age += 1
-    @inbounds h.keys[index] = key
-    @inbounds h.vals[index] = v
-  else
-    @inbounds Base._setindex!(h, v, key, -index, sh)
-  end
-
+  h.dict[key] = v
   return h
-  # ==================================================================
 end
