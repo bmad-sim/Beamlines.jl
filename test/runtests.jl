@@ -1,7 +1,8 @@
 using Beamlines
 using Beamlines: isactive, isapprox_ignoring, LatElement
 using Test
-using ForwardDiff, GTPSA, ReverseDiff
+using ForwardDiff, GTPSA, ReverseDiff, SpecialFunctions
+using TPSAInterface: TPSAInterface as TI
 
 @testset "Beamlines.jl" begin
   L = 5.0f0
@@ -1768,7 +1769,7 @@ using ForwardDiff, GTPSA, ReverseDiff
 
   # Scalarize
   d1 = Descriptor(1,1)
-  t = TPS(3)
+  t = TPS64(3, d1)
   t[1] = 4
   adnums = (ForwardDiff.Dual(1.,2.), t, ReverseDiff.TrackedReal(5.,6.))
   nums = [1., 3., 5.]
@@ -3785,4 +3786,34 @@ end
   # A copy (InheritParams) has the models of its parent
   qc = Beamlines.deepcopy_no_beamline(bl.line[1])
   @test qc.fringe_in == HardEdge(cylindrical_dipole=false, max_bmultipole=4)
+end
+
+@testset "TPSs (any TPSA package): energy conversions, DefExpr, scalarize" begin
+  ext = Base.get_extension(Beamlines, :BeamlinesTPSAInterfaceExt)
+  d = Descriptor(2, 3)
+  x = vars(d)
+  co(t) = [t[i] for i in 0:GTPSA.numcoefs(t)-1]
+  same(a, b) = isequal(co(a), co(b))
+  # The methods for TPSs (with @FastTPSA) give the plain expressions of the generic methods
+  sp = Species("electron")
+  E = 3e9 + 1e7*x[1] + 1e6*x[1]*x[2]
+  R = Beamlines.E_to_R(sp, E)
+  pc = Beamlines.E_to_pc(sp, E)
+  plain(f, args...) = invoke(f, Tuple{Species, map(_->Any, args)...}, sp, args...)
+  for (f, a) in ((Beamlines.R_to_pc, R), (Beamlines.pc_to_R, pc), (Beamlines.R_to_E, R),
+                 (Beamlines.pc_to_E, pc), (Beamlines.E_to_pc, E), (Beamlines.E_to_R, E),
+                 (Beamlines.E_to_v, E), (Beamlines.R_to_v, R), (Beamlines.R_to_gamma, R),
+                 (Beamlines.R_to_beta_gamma, R), (Beamlines.dR_to_dpc, R - 10), (Beamlines.dpc_to_dR, pc - 3e9))
+    @test parentmodule(which(f, (Species, typeof(a)))) === ext && same(f(sp, a), plain(f, a))
+  end
+  for f in (Beamlines.dpc_to_dE, Beamlines.dE_to_dpc), (a, b) in ((E, 1e6), (3e9, 1e6*x[2]), (E, 1e6*x[2]))
+    @test parentmodule(which(f, (Species, typeof(a), typeof(b)))) === ext && same(f(sp, a, b), plain(f, a, b))
+  end
+  @test_throws DomainError Beamlines.E_to_pc(sp, 1e5 + x[1])
+  # DefExpr of the functions of TPSAInterface and SpecialFunctions
+  de = DefExpr(() -> 0.3)
+  for f in (TI.sincu, TI.sinhcu, TI.asincu, erf, erfc, erfcx, erfi)
+    @test f(de) isa DefExpr && f(de)() == f(0.3)
+  end
+  @test scalarize(E) === 3e9
 end
