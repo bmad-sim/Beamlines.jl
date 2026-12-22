@@ -47,8 +47,11 @@ end
 @noinline function _seen(p::PrivateValues, x::T, key, born) where {T}
   while !isnothing(p)
     p === born && return x
-    y = get(@atomic(p.copies), key, nothing)
-    isnothing(y) || return y::T
+    copies = @atomic(p.copies)
+    if !isempty(copies) # (the lookup takes longer than the rest)
+      y = get(copies, key, nothing)
+      isnothing(y) || return y::T
+    end
     p = p.parent
   end
   return x
