@@ -3877,6 +3877,22 @@ end
     q, b, cn
   end
   @test (q.Kn1, q.L, cn.a, b.E_ref, b.line[2].L) == (0.2, 0.3, 2, 3e9, 0.5) && b.context === cn
+  # (also one made in an inner withvalues and set in the outer one)
+  q = withvalues(() -> (q = withvalues(() -> Quadrupole(Kn1=0.3, L=1.0)); q.Kn1 = 0.5; q))
+  @test q.Kn1 == 0.5
+  # Vectors of a Controller, in place too; copies have what is seen in f, and are objects made there
+  cv = Controller((qf, :Kn1) => (ele; s) -> s[1]; vars=(s=[0.36, 1.0],))
+  copies = withvalues(cv => (; s=[0.5, 1.0]), c => (; k=5.0)) do
+    @test qf.Kn1 == 0.5
+    cv.s[2] = 3.0
+    dv, dc = deepcopy(cv), deepcopy(c)
+    @test (dv.s, dc.k, dc.v) == ([0.5, 3.0], 5.0, c.v) && dc.v !== c.v
+    dv.s = [0.1, 0.2]; dc.k = 7.0
+    (dv, dc)
+  end
+  @test (copies[1].s, copies[2].k) == ([0.1, 0.2], 7.0) && cv.s == [0.36, 1.0] && isequal(all_values(), before)
+  # A Context of another type than the one it replaces
+  @test withvalues(() -> bl.context.k, bl => (; context=Context{Float64}(k=2.0))) === 2.0 && bl.context === c
   # The Context of a Branch and of a Lattice
   lat = Lattice([Branch([bl])]); br = lat.branches[1]; b1 = br.beamlines[1]; cl = lat.context
   withvalues(b1 => (; context=Context(k=9.0))) do

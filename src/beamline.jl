@@ -4,10 +4,10 @@ abstract type _AbstractBranch end   # Only subtype is Branch
 #---------------------------------------------------------------------------------------------------
 
 # The Context that a Beamline, Branch or Lattice x stores, as the current task sees it (see private.jl)
-@inline _own_context(x) = _seen(getfield(x, :context), x, getfield(x, :born))::Context
+@inline _own_context(x) = _seen(getfield(x, :context), x, getfield(x, :born), Context)::Context
 function _own_context!(x, c::Context)
   p = _private()
-  isnothing(p) || p === getfield(x, :born) ? setfield!(x, :context, c) : _set_private!(p, x, c)
+  isnothing(p) || _made_in(getfield(x, :born), p) ? setfield!(x, :context, c) : _set_private!(p, x, c)
   return c
 end
 

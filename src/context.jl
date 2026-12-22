@@ -57,6 +57,16 @@ function _private_copy(c::Context{T}) where {T}
   append!(getfield(p, :saved), copy.(getfield(c, :saved)))
   return p
 end
+# (a deepcopy has what the current task sees, and is an object made here)
+function Base.deepcopy_internal(c::Context{T}, stackdict::IdDict) where {T}
+  haskey(stackdict, c) && return stackdict[c]::Context{T}
+  p = stackdict[c] = Context{T}(Dict{Symbol,T}())
+  for (k, v) in getfield(_seen(c), :d)
+    getfield(p, :d)[k] = Base.deepcopy_internal(v, stackdict)
+  end
+  append!(getfield(p, :saved), Base.deepcopy_internal(getfield(_seen(c), :saved), stackdict))
+  return p
+end
 
 uniontypes(T::Type)  = (T,)
 uniontypes(U::Union) = (U.a, uniontypes(U.b)...)

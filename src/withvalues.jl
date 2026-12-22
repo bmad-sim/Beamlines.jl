@@ -13,7 +13,8 @@ The objects themselves are never changed, also if `f` throws.
 This holds for everything set in `f` (`qf.Kn1 = 0.4`, `ring.context.k = 1`, `push!(c; ...)`, a
 `Controller`, ...): it is gone when `withvalues` returns, except in objects that were made in `f`. Not
 private are changes of anything else (e.g. global variables), and changes in place of a parameter group
-that was gotten from an element (`qf.UniversalParams.L = 1`; use `qf.L = 1`).
+that was gotten from an element (`qf.UniversalParams.L = 1`; use `qf.L = 1`). An object that is sent to
+another process in `f` has the shared values there.
 
 On Julia 1.10, a task started in `f` does not see the values if `with_logger` is used around or in it: call
 `withvalues` in the task instead.

@@ -38,16 +38,25 @@ else
   end
 end
 
-# What the current task sees of x, which the object key holds: its private copy, that of a withvalues around,
-# or x itself. born: the withvalues in which the object was made (nothing: outside of any), whose changes
-# to it are not private, so that it keeps them afterwards
-@inline function _seen(x, key, born)
-  p = _private()
-  return isnothing(p) ? x : _seen(p, x, key, born)
+# Whether an object was made in the withvalues p, or in one in it (born: the one, nothing: outside of any). Changes
+# to it in p are not private, so that it keeps them afterwards
+function _made_in(born, p)
+  while !isnothing(born)
+    born === p && return true
+    born = born.parent
+  end
+  return false
 end
-@noinline function _seen(p::PrivateValues, x::T, key, born) where {T}
+
+# What the current task sees of x, which the object key holds: its private copy, that of a withvalues around,
+# or x itself. born: see _made_in. T: the type of what the object can hold
+@inline function _seen(x, key, born, T=typeof(x))
+  p = _private()
+  return isnothing(p) ? x : _seen(p, x, key, born, T)
+end
+@noinline function _seen(p::PrivateValues, x, key, born, ::Type{T}) where {T}
   while !isnothing(p)
-    p === born && return x
+    _made_in(born, p) && return x
     if key isa Dict ? @atomic(p.elements) : true # (the key of the ParamDict of an element is its Dict)
       y = get(@atomic(p.copies), key, nothing)
       isnothing(y) || return y::T
@@ -60,14 +69,14 @@ end
 # As _seen, to change it: in a withvalues a private copy, made at the first change
 @inline function _mine!(x, key, born)
   p = _private()
-  return isnothing(p) || p === born ? x : _mine!(p, x, key, born)
+  return isnothing(p) || _made_in(born, p) ? x : _mine!(p, x, key, born)
 end
 @noinline function _mine!(p::PrivateValues, x::T, key, born) where {T}
   y = get(@atomic(p.copies), key, nothing)
   isnothing(y) || return y::T
   return lock(p.lock) do # (another subtask may have made it meanwhile)
     z = get(@atomic(p.copies), key, nothing)
-    isnothing(z) ? _set_private!(p, key, _private_copy(_seen(p, x, key, born))) : z
+    isnothing(z) ? _set_private!(p, key, _private_copy(_seen(p, x, key, born, T))) : z
   end::T
 end
 # The copy of a value in an object: vectors may be changed in place, others are replaced
