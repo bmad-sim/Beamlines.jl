@@ -19,11 +19,11 @@ findchildren(ele::LatElement, bl::Beamline) = filter(x -> _inherits_from(x, ele)
 
 # True if `ele` is a parent, grandparent, etc. of `x`.
 function _inherits_from(x::LatElement, ele::LatElement)
-  pdict = getfield(x, :pdict)
+  pdict = _pdict(x)
   while haskey(pdict, InheritParams)
     parent = get_parent(pdict)
     parent === ele && return true
-    pdict = getfield(parent, :pdict)
+    pdict = _pdict(parent)
   end
   return false
 end

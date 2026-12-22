@@ -205,7 +205,7 @@ function _Branch{T}(
     error("species_ref0, E_ref0, pc_ref0, and p_over_q_ref0 can only be used if the first entry of elements is a LatElement")
   end
 
-  has_ibp(ele) = ele isa LatElement && haskey(getfield(ele, :pdict), InitialBeamlineParams)
+  has_ibp(ele) = ele isa LatElement && haskey(_pdict(ele), InitialBeamlineParams)
 
   beamlines = Beamline[]
   i = firstindex(elements)
@@ -255,9 +255,9 @@ sets the field of the highest level only.
 """
 @inline function _context(branch::Branch)
   if getfield(branch, :lattice_index) == -1
-    return getfield(branch, :context)
+    return _own_context(branch)
   else
-    return getfield(getfield(branch, :lattice), :context)
+    return _own_context(getfield(branch, :lattice))
   end
 end
 
@@ -293,9 +293,9 @@ function Base.setproperty!(b::Branch, key::Symbol, value)
     setfield!(b, key, value)
   elseif key == :context
     if getfield(b, :lattice_index) == -1
-      setfield!(b, :context, value)
+      _own_context!(b, value)
     else  # The Context is stored only in the Lattice
-      setfield!(getfield(b, :lattice), :context, value)
+      _own_context!(getfield(b, :lattice), value)
     end
   elseif key in (:beamlines, :lattice, :lattice_index)
     error(lazy"Unable to set property $key: this field is protected")
@@ -350,11 +350,13 @@ end
 
 #---------------------------------------------------------------------------------------------------
 
+Base.getproperty(lat::Lattice, key::Symbol) = key === :context ? _own_context(lat) : getfield(lat, key)
+
 function Base.setproperty!(lat::Lattice, key::Symbol, value)
   if key == :name
     setfield!(lat, key, value)
   elseif key == :context
-    setfield!(lat, :context, value)
+    _own_context!(lat, value)
   elseif key == :branches
     error(lazy"Unable to set property $key: this field is protected")
   else

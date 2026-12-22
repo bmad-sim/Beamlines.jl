@@ -219,7 +219,7 @@ qf = Quadrupole(Kn1=DefExpr(c -> c.Kn1), L=0.5);
 bl = Beamline([qf], context=c1);
 bl[qf].Kn1 # Index the beamline with the `qf` to get the one child `qf`
 ```
-To try a value for a while, `push!` it onto the context and `pop!` it off again: the previous value is used again (and a variable that `push!` added is removed). `withvalues` does the same around a block of code, and restores the values even if the code throws an error:
+To try a value for a while, `push!` it onto the context and `pop!` it off again: the previous value is used again (and a variable that `push!` added is removed). With `withvalues`, only a block of code sees the values: they are private to the task that runs it (and to the tasks it starts), so that several tasks can use one `Beamline` with different values at the same time. It also sets the properties of elements, e.g. `withvalues(qf => (; Kn1=0.5)) do ... end`:
 
 ```@repl context4
 push!(c1; Kn1=0.4);

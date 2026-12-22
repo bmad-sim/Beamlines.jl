@@ -48,11 +48,15 @@ c3 = Controller(
 mutable struct Controller
   fcns::Dict{Tuple{Union{Controller,LatElement},Symbol},Function}
   vars::NamedTuple
+  const born::Union{Nothing,PrivateValues} # (see private.jl)
   function Controller(pairs...; vars=(; x=0.0,))
     fcns = Dict(pairs...)
-    return new(fcns, vars)
+    return new(fcns, vars, _private())
   end
+  global _private_copy(c::Controller) = new(copy(getfield(c, :fcns)), getfield(c, :vars), nothing)
 end
+_seen(c::Controller) = _seen(c, c, getfield(c, :born))
+_mine!(c::Controller) = _mine!(c, c, getfield(c, :born))
 
 function Base.setproperty!(c::Controller, key::Symbol, value)
   if !(key in (:fcns, :vars))
@@ -60,7 +64,7 @@ function Base.setproperty!(c::Controller, key::Symbol, value)
     _run_controller(c, c.vars)
     return value
   else
-    return setfield!(c, key, value)
+    return setfield!(_mine!(c), key, value)
   end
 end
 
@@ -68,7 +72,7 @@ function Base.getproperty(c::Controller, key::Symbol)
   if !(key in (:fcns, :vars))
     return getfield(c.vars, key)
   else
-    return getfield(c, key)
+    return getfield(_seen(c), key)
   end
 end
 

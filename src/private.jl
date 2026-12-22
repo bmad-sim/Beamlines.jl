@@ -1,0 +1,79 @@
+# Private values: what withvalues sets is only seen by the task that calls it, and by the tasks it starts.
+#
+# An element, Context, ... is the same object for all tasks. What it holds is read and written only through
+# _pdict, _seen and _mine!, which look first whether the current task has a private copy of it. So the same
+# `qf.Kn1` gives a task its own value, also in a DefExpr or function that captured qf. A copy is made when
+# something is set (_mine!), only of the object that is set: all others are read from the shared ones.
+
+mutable struct PrivateValues
+  const parent::Union{Nothing,PrivateValues} # of the withvalues around this one
+  # original => private copy. Never changed but replaced by a larger one, so that it is read without a lock
+  @atomic copies::IdDict{Any,Any}
+  const lock::ReentrantLock
+end
+PrivateValues(parent) = PrivateValues(parent, IdDict{Any,Any}(), ReentrantLock())
+# (an object made in a withvalues refers to it, see _seen)
+Base.deepcopy_internal(p::PrivateValues, ::IdDict) = p
+
+const PRIVATE = ScopedValue{Union{Nothing,PrivateValues}}(nothing)
+
+# _private(): the private values of the current task, or nothing. _with_private(f, p): f() with p
+@static if VERSION >= v"1.11"
+  @inline _private() = PRIVATE[]
+  _with_private(f, p) = with(f, PRIVATE => p)
+else
+  # with_logger drops the scoped values on Julia 1.10: kept in the task too (which its subtasks do not inherit)
+  # (PRIVATE_USED: whether there was a withvalues yet, as these lookups take longer than the read itself)
+  const PRIVATE_USED = Threads.Atomic{Bool}(false)
+  @inline _private() = PRIVATE_USED[] ? _find_private() : nothing
+  @noinline function _find_private()
+    s = current_task().storage
+    p = isnothing(s) ? nothing : get(s::IdDict{Any,Any}, :beamlines_private, nothing)
+    return (isnothing(p) ? PRIVATE[] : p)::Union{Nothing,PrivateValues}
+  end
+  function _with_private(f, p)
+    PRIVATE_USED[] = true
+    return with(() -> task_local_storage(f, :beamlines_private, p), PRIVATE => p)
+  end
+end
+
+# What the current task sees of x, which the object key holds: its private copy, that of a withvalues around,
+# or x itself. born: the withvalues in which the object was made (nothing: outside of any), whose changes
+# to it are not private, so that it keeps them afterwards
+@inline function _seen(x, key, born)
+  p = _private()
+  return isnothing(p) ? x : _seen(p, x, key, born)
+end
+@noinline function _seen(p::PrivateValues, x::T, key, born) where {T}
+  while !isnothing(p)
+    p === born && return x
+    y = get(@atomic(p.copies), key, nothing)
+    isnothing(y) || return y::T
+    p = p.parent
+  end
+  return x
+end
+
+# As _seen, to change it: in a withvalues a private copy, made at the first change
+@inline function _mine!(x, key, born)
+  p = _private()
+  return isnothing(p) || p === born ? x : _mine!(p, x, key, born)
+end
+@noinline function _mine!(p::PrivateValues, x::T, key, born) where {T}
+  y = get(@atomic(p.copies), key, nothing)
+  isnothing(y) || return y::T
+  return lock(p.lock) do # (another subtask may have made it meanwhile)
+    z = get(@atomic(p.copies), key, nothing)
+    isnothing(z) ? _set_private!(p, key, _private_copy(_seen(p, x, key, born))) : z
+  end::T
+end
+# The copy of a value in an object: vectors may be changed in place, others are replaced
+_copy_value(x) = x
+_copy_value(x::AbstractArray) = Base.unaliascopy(x) # (of the same type, else an error)
+
+_set_private!(p::PrivateValues, key, y) = lock(p.lock) do
+  copies = copy(@atomic(p.copies))
+  copies[key] = y
+  @atomic p.copies = copies
+  y
+end

@@ -88,6 +88,7 @@ using Accessors,
 export Species
 
 using FunctionWrappers: FunctionWrapper
+using ScopedValues: ScopedValue, with # (those of Base on Julia >= 1.11)
 
 # Note that LatElement and parameter structs have three things:
 # 1) Fields: These are actual fields within a struct, e.g. pdict in LatElement
@@ -106,6 +107,7 @@ using FunctionWrappers: FunctionWrapper
 include("utils.jl")
 include("energy.jl")
 include("tracking_methods.jl")
+include("private.jl")
 include("context.jl")
 include("defexpr.jl")
 include("abstractparams.jl")
@@ -121,6 +123,7 @@ include("rf.jl")
 include("bend.jl")
 include("virtual.jl")
 include("control.jl")
+include("withvalues.jl")
 include("alignment.jl")
 include("patch.jl")
 include("aperture.jl")
