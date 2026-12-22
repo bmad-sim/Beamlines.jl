@@ -9,9 +9,10 @@ mutable struct PrivateValues
   const parent::Union{Nothing,PrivateValues} # of the withvalues around this one
   # original => private copy. Never changed but replaced by a larger one, so that it is read without a lock
   @atomic copies::IdDict{Any,Any}
+  @atomic elements::Bool # whether there are any of elements (else a tracking does not look for each one)
   const lock::ReentrantLock
 end
-PrivateValues(parent) = PrivateValues(parent, IdDict{Any,Any}(), ReentrantLock())
+PrivateValues(parent) = PrivateValues(parent, IdDict{Any,Any}(), false, ReentrantLock())
 # (an object made in a withvalues refers to it, see _seen)
 Base.deepcopy_internal(p::PrivateValues, ::IdDict) = p
 
@@ -47,9 +48,8 @@ end
 @noinline function _seen(p::PrivateValues, x::T, key, born) where {T}
   while !isnothing(p)
     p === born && return x
-    copies = @atomic(p.copies)
-    if !isempty(copies) # (the lookup takes longer than the rest)
-      y = get(copies, key, nothing)
+    if key isa Dict ? @atomic(p.elements) : true # (the key of the ParamDict of an element is its Dict)
+      y = get(@atomic(p.copies), key, nothing)
       isnothing(y) || return y::T
     end
     p = p.parent
@@ -78,5 +78,6 @@ _set_private!(p::PrivateValues, key, y) = lock(p.lock) do
   copies = copy(@atomic(p.copies))
   copies[key] = y
   @atomic p.copies = copies
+  key isa Dict && @atomic p.elements = true
   y
 end
