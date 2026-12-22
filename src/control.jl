@@ -81,7 +81,8 @@ function Base.getproperty(c::Controller, key::Symbol)
     # (a vector may be changed in place: in a withvalues that of the private copy)
     return v isa AbstractArray && !isnothing(_private()) ? getfield(getfield(_mine!(c), :vars), key) : v
   else
-    return getfield(_seen(c), key)
+    # (in a withvalues the private copy, as what is in it may be changed in place)
+    return getfield(isnothing(_private()) ? c : _mine!(c), key)
   end
 end
 

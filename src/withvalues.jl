@@ -54,3 +54,14 @@ function withvalues(f, sets::Pair...)
     f()
   end
 end
+
+# A deepcopy has the Context that the current task sees, and is an object made here (see private.jl)
+for T in (:Beamline, :Branch, :Lattice)
+@eval function Base.deepcopy_internal(x::$T, stackdict::IdDict)
+  haskey(stackdict, x) && return stackdict[x]::$T
+  y = invoke(Base.deepcopy_internal, Tuple{Any,IdDict}, x, stackdict)::$T
+  setfield!(y, :context, Base.deepcopy_internal(_own_context(x), stackdict))
+  setfield!(y, :born, _private())
+  return y
+end
+end

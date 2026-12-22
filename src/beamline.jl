@@ -15,7 +15,7 @@ mutable struct _Lattice{B<:_AbstractBranch}
   name::String
   branches::ReadOnlyVector{B,Vector{B}}
   context::Context 
-  const born::Union{Nothing,PrivateValues} # (see private.jl)
+  born::Union{Nothing,PrivateValues} # (see private.jl)
   function _Lattice{B}(branches::Vector{B}; name::String = "", context=Context(), 
                        _adopt::Bool = false) where {B<:_AbstractBranch}
     # The Lattice holds copies of the Branches (see `copy(::Branch)`), so the Branches passed 
@@ -58,7 +58,7 @@ mutable struct _Branch{T<:_AbstractBeamline} <: _AbstractBranch
   lattice::_Lattice{_Branch{T}} # This should be HARD to change, not allowed easily
   lattice_index::Int            # This should be HARD to change, not allowed easily
   context::Context 
-  const born::Union{Nothing,PrivateValues} # (see private.jl)
+  born::Union{Nothing,PrivateValues} # (see private.jl)
   function _Branch{T}(beamlines::Vector{T}; name::String = "", context=Context(), 
                       _adopt::Bool = false) where {T<:_AbstractBeamline}
     # The Branch holds copies of the Beamlines (see `copy(::Beamline)`), so the Beamlines passed 
@@ -124,7 +124,7 @@ mutable struct Beamline <: _AbstractBeamline
   branch::_Branch{Beamline} # This should be HARD to change, not allowed easily
   branch_index::Int         # This should be HARD to change, not allowed easily
   context::Context 
-  const born::Union{Nothing,PrivateValues} # (see private.jl)
+  born::Union{Nothing,PrivateValues} # (see private.jl)
   @doc"""
       Beamline(line; kwargs...)
 

@@ -3891,6 +3891,14 @@ end
     (dv, dc)
   end
   @test (copies[1].s, copies[2].k) == ([0.1, 0.2], 7.0) && cv.s == [0.36, 1.0] && isequal(all_values(), before)
+  d2, k2 = withvalues(bl => (; context=merge(c, Context(k=5.0)))) do
+    d2 = deepcopy(bl)
+    k2 = d2.context.k
+    d2.context = Context(k=7.0)
+    cv.vars.s[2] = 9.0
+    d2, k2
+  end
+  @test (k2, d2.context.k) == (5.0, 7.0) && cv.s == [0.36, 1.0] && isequal(all_values(), before)
   # A Context of another type than the one it replaces
   @test withvalues(() -> bl.context.k, bl => (; context=Context{Float64}(k=2.0))) === 2.0 && bl.context === c
   # The Context of a Branch and of a Lattice
