@@ -99,12 +99,13 @@ function _get_BM_strength(ele, key, strength, normalized, integrated, stored_nor
   end
 end
 
-function _promote_bm(b1::BMultipoleParams{S}, ::Type{T}) where {S,T}
+# (refs: the values that will be set, see like)
+function _promote_bm(b1::BMultipoleParams{S}, ::Type{T}, refs...) where {S,T}
   SNEW = promote_type(S, T)
   if S == SNEW
     return b1
   else
-    return BMultipoleParams{SNEW}(b1)
+    return BMultipoleParams{SNEW}(b1, refs...)
   end
 end
 
@@ -130,9 +131,9 @@ function _set_BM_strength!(ele, context::Context, b::BMultipoleParams, key, valu
   i = o2i(b, order)
   if b.normalized[i] == normalized && b.integrated[i] == integrated
       # EASY!
-    b = _promote_bm(b, typeof(value))
+    b = _promote_bm(b, typeof(value), value)
     bm = normal ? b.n : b.s
-    bm[i] = value
+    bm[i] = like(value, bm[i])
   end
 
   # Switching normalized status:
@@ -163,14 +164,14 @@ function _set_BM_strength!(ele, context::Context, b::BMultipoleParams, key, valu
     else
       new_other_val = old_other_val*value/old_val
     end
-    b = _promote_bm(b, promote_type(typeof(value),typeof(new_other_val)))
+    b = _promote_bm(b, promote_type(typeof(value),typeof(new_other_val)), value, new_other_val)
     @reset b.normalized[i] = normalized
     if normal
-      b.n[i] = value
-      b.s[i] = new_other_val
+      b.n[i] = like(value, b.n[i])
+      b.s[i] = like(new_other_val, b.s[i])
     else
-      b.s[i] = value
-      b.n[i] = new_other_val
+      b.s[i] = like(value, b.s[i])
+      b.n[i] = like(new_other_val, b.n[i])
     end
   end
 
@@ -179,14 +180,14 @@ function _set_BM_strength!(ele, context::Context, b::BMultipoleParams, key, valu
     L = _getproperty(ele, :L, context)
     old_other_val = normal ? b.s[i] : b.n[i]
     new_other_val = old_other_val*(integrated ? L : 1/L)
-    b = _promote_bm(b, promote_type(typeof(value),typeof(new_other_val)))
+    b = _promote_bm(b, promote_type(typeof(value),typeof(new_other_val)), value, new_other_val)
     @reset b.integrated[i] = integrated
     if normal
-      b.n[i] = value
-      b.s[i] = new_other_val
+      b.n[i] = like(value, b.n[i])
+      b.s[i] = like(new_other_val, b.s[i])
     else
-      b.s[i] = value
-      b.n[i] = new_other_val
+      b.s[i] = like(value, b.s[i])
+      b.n[i] = like(new_other_val, b.n[i])
     end
   end
   return b
@@ -226,12 +227,12 @@ function _get_EM_strength(ele, key, strength, integrated, stored_integrated, con
   end
 end
 
-function _promote_em(b1::EMultipoleParams{S}, ::Type{T}) where {S,T}
+function _promote_em(b1::EMultipoleParams{S}, ::Type{T}, refs...) where {S,T}
   SNEW = promote_type(S, T)
   if S == SNEW
     return b1
   else
-    return EMultipoleParams{SNEW}(b1)
+    return EMultipoleParams{SNEW}(b1, refs...)
   end
 end
 
@@ -257,9 +258,9 @@ function _set_EM_strength!(ele, context::Context, b::EMultipoleParams, key, valu
   i = o2i(b, order)
   if b.integrated[i] == integrated
       # EASY!
-    b = _promote_em(b, typeof(value))
+    b = _promote_em(b, typeof(value), value)
     bm = normal ? b.n : b.s
-    bm[i] = value
+    bm[i] = like(value, bm[i])
   end
 
   # Switching integrated status
@@ -267,14 +268,14 @@ function _set_EM_strength!(ele, context::Context, b::EMultipoleParams, key, valu
     L = _getproperty(ele, :L, context)
     old_other_val = normal ? b.s[i] : b.n[i]
     new_other_val = old_other_val*(integrated ? L : 1/L)
-    b = _promote_em(b, promote_type(typeof(value),typeof(new_other_val)))
+    b = _promote_em(b, promote_type(typeof(value),typeof(new_other_val)), value, new_other_val)
     @reset b.integrated[i] = integrated
     if normal
-      b.n[i] = value
-      b.s[i] = new_other_val
+      b.n[i] = like(value, b.n[i])
+      b.s[i] = like(new_other_val, b.s[i])
     else
-      b.s[i] = value
-      b.n[i] = new_other_val
+      b.s[i] = like(value, b.s[i])
+      b.n[i] = like(new_other_val, b.n[i])
     end
   end
   return b
@@ -326,10 +327,10 @@ end
 function _set_bend_g!(ele::LatElement, context::Context, bp::BendParams{S}, bm::BMultipoleParams, value) where {S}
   T = promote_type(S, typeof(value))
   if T != S || bp.g_ref != value
-    bp = set(bp, opcompose(PropertyLens(:g_ref)), T(value))
+    bp = set(bp, opcompose(PropertyLens(:g_ref)), T(like(value, bp.g_ref)))
     ele.BendParams = bp
   end
-  @noinline set_BM_strength!(ele, :Kn0, context, T(value))
+  @noinline set_BM_strength!(ele, :Kn0, context, T(like(value, bp.g_ref)))
   return value
 end
 
@@ -392,7 +393,7 @@ function set_BM_independent!(ele::LatElement, ::Symbol, context::Context, value)
       end
       T = promote_type(typeof(n),typeof(oldn))
       if T != typeof(oldn)
-        b = BMultipoleParams{T}(b)
+        b = BMultipoleParams{T}(b, n)
         ele.BMultipoleParams = b
       end
       b.n[i] = n
@@ -502,7 +503,7 @@ function set_EM_independent!(ele::LatElement, ::Symbol, context::Context, value)
       end
       T = promote_type(typeof(n),typeof(oldn))
       if T != typeof(oldn)
-        b = EMultipoleParams{T}(b)
+        b = EMultipoleParams{T}(b, n)
         ele.EMultipoleParams = b
       end
       b.n[i] = n
@@ -586,9 +587,9 @@ function _set_cavity_rate!(rf::RFParams{S}, key, value) where {S}
   end
   T = promote_type(S,typeof(value))
   if T != S
-    rf = set(rf, opcompose(PropertyLens(:rate)), T(value))
+    rf = set(rf, opcompose(PropertyLens(:rate)), T(like(value, rf.rate)))
   else
-    setfield!(rf, :rate, T(value))
+    setfield!(rf, :rate, T(like(value, rf.rate)))
   end
   return rf
 end

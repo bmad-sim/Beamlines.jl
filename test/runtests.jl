@@ -3790,7 +3790,8 @@ end
 end
 
 @testset "TPSs (any TPSA package): energy conversions, DefExpr, scalarize" begin
-  ext = Base.get_extension(Beamlines, :BeamlinesTPSAInterfaceExt)
+  # (the method for TPSs is called, not the generic one)
+  for_tps(f, args...) = which(f, map(typeof, args)) !== which(f, (Species, map(_->Any, args[2:end])...))
   d = Descriptor(2, 3)
   x = vars(d)
   co(t) = [t[i] for i in 0:GTPSA.numcoefs(t)-1]
@@ -3805,10 +3806,10 @@ end
                  (Beamlines.pc_to_E, pc), (Beamlines.E_to_pc, E), (Beamlines.E_to_R, E),
                  (Beamlines.E_to_v, E), (Beamlines.R_to_v, R), (Beamlines.R_to_gamma, R),
                  (Beamlines.R_to_beta_gamma, R), (Beamlines.dR_to_dpc, R - 10), (Beamlines.dpc_to_dR, pc - 3e9))
-    @test parentmodule(which(f, (Species, typeof(a)))) === ext && same(f(sp, a), plain(f, a))
+    @test for_tps(f, sp, a) && same(f(sp, a), plain(f, a))
   end
   for f in (Beamlines.dpc_to_dE, Beamlines.dE_to_dpc), (a, b) in ((E, 1e6), (3e9, 1e6*x[2]), (E, 1e6*x[2]))
-    @test parentmodule(which(f, (Species, typeof(a), typeof(b)))) === ext && same(f(sp, a, b), plain(f, a, b))
+    @test for_tps(f, sp, a, b) && same(f(sp, a, b), plain(f, a, b))
   end
   @test_throws DomainError Beamlines.E_to_pc(sp, 1e5 + x[1])
   # DefExpr of the functions of TPSAInterface and SpecialFunctions
@@ -3817,6 +3818,75 @@ end
     @test f(de) isa DefExpr && f(de)() == f(0.3)
   end
   @test scalarize(E) === 3e9
+end
+
+@testset "TPSs of any Descriptor, not only of the current one" begin
+  # Numbers stored next to a TPS become TPSs of its Descriptor. The current one (d2) is another: it would be theirs if
+  # they were converted by their type alone
+  d1 = Descriptor(3, 2)
+  x = 0.1 + vars(d1)[1]
+  d2 = Descriptor(2, 1)
+  tpss(v) = v isa TPS64 ? [v] : v isa AbstractVector ? reduce(vcat, map(tpss, v); init=TPS64[]) : TPS64[]
+  tpss(p::Beamlines.AbstractParams) = reduce(vcat, [tpss(getfield(p, f)) for f in fieldnames(typeof(p))])
+  # All n numbers of the group are TPSs of d1, that of key is x (or the number y), and the others keep their values
+  function check(ele, group, key, n)
+    p = getproperty(ele, group)
+    return length(tpss(p)) == n && all(t -> GTPSA.getdesc(t) == d1, tpss(p)) && TI.scalar(getproperty(ele, key)) == 0.1
+  end
+  @test GTPSA.getdesc(TPS64(1.0)) == d2 # (control: what a conversion by the type alone gives)
+
+  # (a value of each group is set to a TPS; then another one, or the same, to a number)
+  for (group, n, keys, kw) in ((:BMultipoleParams, 3, (:Kn1, :Ks1, :tilt1), (; L=0.5, Kn1=0.3)),
+                              (:BMultipoleParams, 6, (:Kn1, :Ks1, :tilt2), (; L=0.5, Kn1=0.3, Kn2=0.2)),
+                              (:EMultipoleParams, 3, (:En1, :Es1, :etilt1), (; L=0.5, En1=0.3)),
+                              (:BendParams, 6, (:g_ref, :tilt_ref, :e1, :e2, :edge1_int, :edge2_int), (; L=0.5, e1=0.2)),
+                              (:AlignmentParams, 6, (:x_offset, :y_offset, :z_offset, :x_rot, :y_rot, :tilt), (; y_rot=0.2)),
+                              (:ApertureParams, 4, (:x1_limit, :x2_limit, :y1_limit, :y2_limit), (; x1_limit=-0.2)),
+                              (:PatchParams, 7, (:dt, :dx, :dy, :dz, :dx_rot, :dy_rot, :dz_rot), (; dy=0.2)),
+                              (:RFParams, 3, (:voltage, :phi0, :rf_frequency), (; voltage=0.2, rf_frequency=0.3))),
+      key in keys, other in keys
+    ele = LatElement(; kw...)
+    setproperty!(ele, key, x)
+    @test check(ele, group, key, n)
+    setproperty!(ele, other, 0.1)
+    @test check(ele, group, other, n) && getproperty(ele, other) == TPS64(0.1, d1)
+  end
+  # A multipole added to TPSs, or by its tilt; normalized and integrated ones changed to each other; the angle of a bend
+  for (f, n) in ((e -> (e.Kn1 = x; e.Kn3 = 0.1), 6), (e -> (e.Kn1 = x; e.tilt4 = 0.1), 6), (e -> e.tilt4 = x, 3), (e -> (e.Kn2 = 0.1; e.tilt4 = x), 6),
+                 (e -> (e.Kn1 = 0.2; e.Ks1L = x), 3), (e -> (e.Kn1 = x; e.Ks1L = 0.1), 3), (e -> (e.Kn1 = 0.2; e.Ks1 = 0.1; e.Bn1 = x), 3),
+                 (e -> (e.Kn1 = x; e.Bn1 = 0.1), 3), (e -> (e.Kn1 = x; e.integrated_master = true), 3), (e -> (e.Kn1 = 0.2; e.L = x; e.integrated_master = true), 3),
+                 (e -> e.angle = x, 3), (e -> (e.g = x; e.g = 0.1), 3), (e -> (e.g_ref = x; e.angle = 0.1), 3))
+    ele = LatElement(L=0.5)
+    f(ele)
+    ts = tpss(ele.BMultipoleParams)
+    @test length(ts) == n && all(t -> GTPSA.getdesc(t) == d1, ts)
+    p = ele.BendParams
+    @test isnothing(p) || length(tpss(p)) == 6 && all(t -> GTPSA.getdesc(t) == d1, tpss(p))
+  end
+  ele = LatElement(L=0.5, En1=x)
+  ele.En3L = 0.1
+  @test all(t -> GTPSA.getdesc(t) == d1, tpss(ele.EMultipoleParams)) && length(tpss(ele.EMultipoleParams)) == 6
+  ele.En1L = 0.1
+  @test all(t -> GTPSA.getdesc(t) == d1, tpss(ele.EMultipoleParams)) && length(tpss(ele.EMultipoleParams)) == 6
+  # The group itself; multipoles of one order
+  ele = LatElement(e1=x, Kn1=x, En1=x)
+  ele.BendParams.e2 = 0.1
+  ele.BMultipoleParams.tilt1 = 0.1
+  @test GTPSA.getdesc(ele.BendParams.e2) == GTPSA.getdesc(ele.BMultipoleParams.tilt1) == d1
+  for b in (Beamlines.BMultipole(0.1, x, 0, 2, true, false), Beamlines.EMultipole(0.1, 0, x, 2, false))
+    @test all(f -> GTPSA.getdesc(getfield(b, f)) == d1, 1:3)
+  end
+  # DefExprs of TPSs and of numbers, evaluated
+  c = Context(k=x)
+  for (group, n, ele) in ((:BMultipoleParams, 3, LatElement(Kn1=DefExpr(c -> c.k), L=0.5)), (:EMultipoleParams, 3, LatElement(Es1=DefExpr(c -> c.k), L=0.5)),
+                          (:BMultipoleParams, 3, LatElement(tilt1=DefExpr(c -> c.k), Kn1=0.2)), (:BendParams, 6, LatElement(e1=DefExpr(c -> c.k), e2=0.2)),
+                          (:AlignmentParams, 6, LatElement(x_rot=DefExpr(c -> c.k))), (:RFParams, 3, LatElement(voltage=DefExpr(c -> c.k), rf_frequency=2.0)))
+    ts = tpss(deval(getproperty(ele, group), c))
+    @test length(ts) == n && all(t -> GTPSA.getdesc(t) == d1, ts)
+  end
+  # Other numbers are left as they are
+  @test TI.like(0.1, 0.2, 1) === 0.1 && TI.like(0.1, ForwardDiff.Dual(1.0, 2.0)) === 0.1 && TI.like(x, 0.1, x) === x
+  @test TI.like(0.1im, x) isa ComplexTPS64 && GTPSA.getdesc(TI.like(0.1im, x)) == d1
 end
 
 @testset "withvalues: private to a task" begin

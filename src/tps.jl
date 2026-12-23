@@ -1,9 +1,4 @@
-module BeamlinesTPSAInterfaceExt
-import TPSAInterface as TI
-using TPSAInterface: AbstractTPS, @FastTPSA
-using Beamlines: Species, massof, chargeof, C_LIGHT, DefExpr
-import Beamlines: R_to_E, E_to_R, pc_to_R, R_to_pc, E_to_pc, pc_to_E, E_to_v, R_to_v, R_to_gamma,
-                  R_to_beta_gamma, dR_to_dpc, dpc_to_dR, dpc_to_dE, dE_to_dpc, scalarize
+# --- Methods for the TPSs of any TPSA package ---
 
 # Particle energy conversions of TPSs, with the temporaries of the TPSA package
 R_to_pc(species::Species, R::AbstractTPS)  = @FastTPSA R*chargeof(species)*C_LIGHT
@@ -48,5 +43,3 @@ end
 
 # Scalarize
 scalarize(t::AbstractTPS) = TI.scalar(t)
-
-end

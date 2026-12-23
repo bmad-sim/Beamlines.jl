@@ -12,7 +12,8 @@
   "Pole face field integral at the exit [m]"
   edge2_int::T    = Float32(0.0)   # Edge 2 integral. Equal to fint * hgap in Bmad
   function BendParams(g_ref, tilt_ref, e1, e2, edge1_int, edge2_int)
-    return new{promote_type(typeof(g_ref),typeof(tilt_ref),typeof(e1),typeof(e2),typeof(edge1_int),typeof(edge2_int))}(g_ref, tilt_ref, e1, e2, edge1_int, edge2_int)
+    return new{promote_type(typeof(g_ref),typeof(tilt_ref),typeof(e1),typeof(e2),typeof(edge1_int),typeof(edge2_int))}(
+      map(x -> like(x, g_ref, tilt_ref, e1, e2, edge1_int, edge2_int), (g_ref, tilt_ref, e1, e2, edge1_int, edge2_int))...)
   end
 end
 

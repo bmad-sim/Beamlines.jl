@@ -12,9 +12,9 @@
     T = promote_type(eltype(n),eltype(s), eltype(tilt))
     # (N from order: its length is in its type, known to inference also when n is not)
     return new{T,length(order)}(
-      convert(Vector{T}, n),
-      convert(Vector{T}, s),
-      convert(Vector{T}, tilt), 
+      like_vector(T, n, s, tilt),
+      like_vector(T, s, n, tilt),
+      like_vector(T, tilt, n, s),
       order, normalized, integrated
     )
   end
@@ -82,11 +82,12 @@ end
 
 o2i(b::BMultipoleParams, ord::Int) = findfirst(t->t==ord, b.order)
 
-function BMultipoleParams{T}(b::BMultipoleParams=BMultipoleParams()) where {T}
+# (refs: what the numbers of b are next to, see like)
+function BMultipoleParams{T}(b::BMultipoleParams=BMultipoleParams(), refs...) where {T}
   # Not T.(b.n): broadcasting would narrow the element type (e.g. to a concrete TimeDependentParam{F})
-  n = T[T(x) for x in b.n]
-  s = T[T(x) for x in b.s]
-  tilt = T[T(x) for x in b.tilt]
+  n = T[T(like(x, refs...)) for x in b.n]
+  s = T[T(like(x, refs...)) for x in b.s]
+  tilt = T[T(like(x, refs...)) for x in b.tilt]
   return BMultipoleParams(n,s,tilt,b.order,b.normalized,b.integrated)
 end
 
@@ -146,7 +147,8 @@ function Base.setproperty!(b::BMultipoleParams{T}, key::Symbol, value) where {T}
   elseif haskey(BMULTIPOLE_TILT_MAP, key)
     ord = BMULTIPOLE_TILT_MAP[key]
     if ord in b.order
-      return b.tilt[o2i(b,ord)] = value
+      i = o2i(b,ord)
+      return b.tilt[i] = like(value, b.tilt[i])
     else
       error(lazy"Unable to set $key: BMultipoleParams $b does not have a multipole of order $ord")
     end
@@ -174,15 +176,15 @@ function param_replace(b1::BMultipoleParams{T0,N0}, key::Symbol, value) where {T
     normalized = b1.normalized[i]
     integrated = b1.integrated[i]
     T = promote_type(T0,typeof(value))
-    b = BMultipoleParams{T}(b1)
+    b = BMultipoleParams{T}(b1, value)
     setproperty!(b, key, value)
     return b
   else
     # adding new multipole
     T = promote_type(T0,typeof(value))
-    b = addord(BMultipoleParams{T}(b1), ord)
+    b = BMultipoleParams{T}(addord(b1, ord), value)
     i = o2i(b, ord)
-    b.tilt[i] = value
+    b.tilt[i] = like(value, b.tilt[i])
     return b
   end
 end
@@ -198,9 +200,10 @@ function addord(b1::BMultipoleParams{T,N0}, ord, nrm=true, intg=true) where {T,N
       i = length(b1.order) + 1
     end
   end
-  n = StaticArrays.insert(b1.n, i, T(0f0))
-  s = StaticArrays.insert(b1.s, i, T(0f0))
-  tilt = StaticArrays.insert(b1.tilt, i, T(0f0))
+  zer() = T(like(0f0, b1.n...)) # (each its own TPS)
+  n = StaticArrays.insert(b1.n, i, zer())
+  s = StaticArrays.insert(b1.s, i, zer())
+  tilt = StaticArrays.insert(b1.tilt, i, zer())
   order = StaticArrays.insert(b1.order, i, ord)
   normalized = StaticArrays.insert(b1.normalized, i, nrm)
   integrated = StaticArrays.insert(b1.integrated, i, intg)
@@ -225,7 +228,7 @@ struct BMultipole{T}
   normalized::Bool
   integrated::Bool
   function BMultipole(n, s, tilt, order, normalized, integrated)
-    return new{promote_type(typeof(n),typeof(s),typeof(tilt))}(n, s, tilt, order, normalized, integrated)
+    return new{promote_type(typeof(n),typeof(s),typeof(tilt))}(like(n, s, tilt), like(s, n, tilt), like(tilt, n, s), order, normalized, integrated)
   end
 end
 

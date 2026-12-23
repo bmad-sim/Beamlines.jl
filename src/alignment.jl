@@ -7,7 +7,7 @@
   y_rot::T    = Float32(0.0)
   tilt::T     = Float32(0.0)
   function AlignmentParams(args...)
-    return new{promote_type(typeof.(args)...)}(args...)
+    return new{promote_type(typeof.(args)...)}(map(x -> like(x, args...), args)...)
   end
 end
 

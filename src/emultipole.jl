@@ -10,9 +10,9 @@
     end
     T = promote_type(eltype(n),eltype(s), eltype(etilt))
     return new{T,length(n)}(
-      convert(Vector{T}, n),
-      convert(Vector{T}, s),
-      convert(Vector{T}, etilt), 
+      like_vector(T, n, s, etilt),
+      like_vector(T, s, n, etilt),
+      like_vector(T, etilt, n, s),
       order, integrated
     )
   end
@@ -71,11 +71,12 @@ end
 
 o2i(b::EMultipoleParams, ord::Int) = findfirst(t->t==ord, b.order)
 
-function EMultipoleParams{T}(b::EMultipoleParams=EMultipoleParams()) where {T}
+# (refs: what the numbers of b are next to, see like)
+function EMultipoleParams{T}(b::EMultipoleParams=EMultipoleParams(), refs...) where {T}
   # Not T.(b.n): broadcasting would narrow the element type (e.g. to a concrete TimeDependentParam{F})
-  n = T[T(x) for x in b.n]
-  s = T[T(x) for x in b.s]
-  etilt = T[T(x) for x in b.etilt]
+  n = T[T(like(x, refs...)) for x in b.n]
+  s = T[T(like(x, refs...)) for x in b.s]
+  etilt = T[T(like(x, refs...)) for x in b.etilt]
   return EMultipoleParams(n,s,etilt,b.order,b.integrated)
 end
 
@@ -129,7 +130,8 @@ function Base.setproperty!(b::EMultipoleParams{T}, key::Symbol, value) where {T}
   elseif haskey(EMULTIPOLE_TILT_MAP, key)
     ord = EMULTIPOLE_TILT_MAP[key]
     if ord in b.order
-      return b.etilt[o2i(b,ord)] = value
+      i = o2i(b,ord)
+      return b.etilt[i] = like(value, b.etilt[i])
     else
       error(lazy"Unable to set $key: EMultipoleParams $b does not have a multipole of order $ord")
     end
@@ -156,15 +158,15 @@ function param_replace(b1::EMultipoleParams{T0,N0}, key::Symbol, value) where {T
     i = o2i(b1,ord)
     integrated = b1.integrated[i]
     T = promote_type(T0,typeof(value))
-    b = EMultipoleParams{T}(b1)
+    b = EMultipoleParams{T}(b1, value)
     setproperty!(b, key, value)
     return b
   else
     # adding new multipole
     T = promote_type(T0,typeof(value))
-    b = addord(EMultipoleParams{T}(b1), ord)
+    b = EMultipoleParams{T}(addord(b1, ord), value)
     i = o2i(b, ord)
-    b.etilt[i] = value
+    b.etilt[i] = like(value, b.etilt[i])
     return b
   end
 end
@@ -180,9 +182,10 @@ function addord(b1::EMultipoleParams{T,N0}, ord, intg=true) where {T,N0}
       i = length(b1.order) + 1
     end
   end
-  n = StaticArrays.insert(b1.n, i, T(0f0))
-  s = StaticArrays.insert(b1.s, i, T(0f0))
-  etilt = StaticArrays.insert(b1.etilt, i, T(0f0))
+  zer() = T(like(0f0, b1.n...)) # (each its own TPS)
+  n = StaticArrays.insert(b1.n, i, zer())
+  s = StaticArrays.insert(b1.s, i, zer())
+  etilt = StaticArrays.insert(b1.etilt, i, zer())
   order = StaticArrays.insert(b1.order, i, ord)
   integrated = StaticArrays.insert(b1.integrated, i, intg)
   return EMultipoleParams(n, s, etilt, order, integrated)
@@ -204,7 +207,7 @@ struct EMultipole{T}
   order::Int
   integrated::Bool
   function EMultipole(n, s, etilt, order, integrated)
-    return new{promote_type(typeof(n),typeof(s),typeof(etilt))}(n, s, etilt, order, integrated)
+    return new{promote_type(typeof(n),typeof(s),typeof(etilt))}(like(n, s, etilt), like(s, n, etilt), like(etilt, n, s), order, integrated)
   end
 end
 

@@ -1,5 +1,14 @@
 abstract type AbstractParams end
 
+# The numbers of a group are converted to one type. Next to a TPS they become TPSs of its TPSA (like): converted by
+# their type alone, they would be of the current one of the TPSA package.
+# This: the entries of v as Ts, next to those of a and b
+like_vector(::Type{T}, v, a, b) where {T} =
+  eltype(v) === T ? convert(Vector{T}, v) : T[like(x, y, z) for (x, y, z) in zip(v, a, b)]
+
+Base.setproperty!(p::AbstractParams, key::Symbol, value) =
+  invoke(setproperty!, Tuple{Any,Symbol,Any}, p, key, like(value, getfield(p, key)))
+
 """
     isactive(p) -> Bool
 
