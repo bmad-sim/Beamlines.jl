@@ -13,7 +13,7 @@ Elements that are not in a `Beamline` use `DEFAULT_CONTEXT`.
 
 Values can be tried temporarily: `push!(c; name=value, ...)` sets the variables and remembers
 their previous values, and `pop!(c)` restores them (a variable that `push!` added is removed
-again). `withvalues(f, c; name=value, ...)` does the same around `f()`, also if it throws.
+again). With `withvalues(f, c; name=value, ...)` only `f()` sees the values.
 
 ## Examples
 ```jldoctest
@@ -43,9 +43,29 @@ julia> withvalues(bl.context; k1 = 0.5) do
 mutable struct Context{T}
   d::Dict{Symbol,T}
   saved::Vector{Vector{Pair{Symbol,Any}}} # the values replaced by each push!, restored by pop! (Any because may be _Undefined)
-  Context(; args...) = new{Any}(Dict{Symbol,Any}(args), Vector{Pair{Symbol,Any}}[])
-  Context{T}(; args...) where {T} = new{T}(Dict{Symbol,T}(args), Vector{Pair{Symbol,Any}}[])
-  Context{T}(d::Dict{Symbol,T}) where {T} = new{T}(d, Vector{Pair{Symbol,Any}}[])
+  const born::Union{Nothing,Mark} # (see private.jl)
+  Context(; args...) = new{Any}(Dict{Symbol,Any}(args), Vector{Pair{Symbol,Any}}[], _mark())
+  Context{T}(; args...) where {T} = new{T}(Dict{Symbol,T}(args), Vector{Pair{Symbol,Any}}[], _mark())
+  Context{T}(d::Dict{Symbol,T}) where {T} = new{T}(d, Vector{Pair{Symbol,Any}}[], _mark())
+end
+
+# What the current task sees of c, to read and to change (see private.jl)
+@inline _seen(c::Context) = _seen(c, c, getfield(c, :born))
+@inline _mine!(c::Context) = _mine!(c, c, getfield(c, :born))
+function _private_copy(c::Context{T}) where {T}
+  p = Context{T}(Dict{Symbol,T}(k => _copy_value(v) for (k, v) in getfield(c, :d)))
+  append!(getfield(p, :saved), copy.(getfield(c, :saved)))
+  return p
+end
+# (a deepcopy has what the current task sees, and is an object made here)
+function Base.deepcopy_internal(c::Context{T}, stackdict::IdDict) where {T}
+  haskey(stackdict, c) && return stackdict[c]::Context{T}
+  p = stackdict[c] = Context{T}(Dict{Symbol,T}())
+  for (k, v) in getfield(_seen(c), :d)
+    getfield(p, :d)[k] = Base.deepcopy_internal(v, stackdict)
+  end
+  append!(getfield(p, :saved), Base.deepcopy_internal(getfield(_seen(c), :saved), stackdict))
+  return p
 end
 
 uniontypes(T::Type)  = (T,)
@@ -60,15 +80,20 @@ uniontypes(U::Union) = (U.a, uniontypes(U.b)...)
   return :(convert($S, x))
 end
 
-Base.setproperty!(c::Context{T}, name::Symbol, value) where {T} = (getfield(c, :d)[name] = coerce(T, value))
+Base.setproperty!(c::Context{T}, name::Symbol, value) where {T} = (getfield(_mine!(c), :d)[name] = coerce(T, value))
 
 function Base.getproperty(c::Context{T}, name::Symbol) where {T}
-  d = getfield(c, :d)
-  haskey(d, name) && return d[name]::T
+  d = getfield(_seen(c), :d)
+  if haskey(d, name)
+    v = d[name]::T
+    # (a vector may be changed in place: in a withvalues that of the private copy)
+    v isa AbstractArray && !isnothing(_private()) && return getfield(_mine!(c), :d)[name]::T
+    return v
+  end
   default = (c === DEFAULT_CONTEXT)
   
   if !default
-    dd = getfield(DEFAULT_CONTEXT, :d)
+    dd = getfield(_seen(DEFAULT_CONTEXT), :d)
     if haskey(dd, name)
       return coerce(T, dd[name])::T
     end
@@ -78,7 +103,7 @@ function Base.getproperty(c::Context{T}, name::Symbol) where {T}
     default ? "DEFAULT_CONTEXT" : "this Context nor the DEFAULT_CONTEXT"))
 end
 
-Base.propertynames(c::Context) = collect(keys(getfield(c, :d)))
+Base.propertynames(c::Context) = collect(keys(getfield(_seen(c), :d)))
 
 # (the previous value of a variable that push! added)
 struct _Undefined end
@@ -90,8 +115,9 @@ Sets the variables of `c`, remembering their previous values, which `pop!(c)` re
 """
 function Base.push!(c::Context{T}; kwargs...) where {T}
   values = Pair{Symbol,Any}[k => coerce(T, v) for (k, v) in kwargs] # (all checked first)
-  d = getfield(c, :d)
-  push!(getfield(c, :saved), Pair{Symbol,Any}[k => (haskey(d, k) ? d[k] : _Undefined()) for (k, _) in values])
+  p = _mine!(c)
+  d = getfield(p, :d)
+  push!(getfield(p, :saved), Pair{Symbol,Any}[k => (haskey(d, k) ? d[k] : _Undefined()) for (k, _) in values])
   for (k, v) in values
     d[k] = v
   end
@@ -105,49 +131,18 @@ Restores the variables that the last `push!` on `c` set: their previous values, 
 variable it added, removes it.
 """
 function Base.pop!(c::Context)
-  saved = getfield(c, :saved)
+  p = _mine!(c)
+  saved = getfield(p, :saved)
   isempty(saved) && error("Nothing to pop: no push! on this Context")
-  d = getfield(c, :d)
+  d = getfield(p, :d)
   for (k, v) in Iterators.reverse(pop!(saved))
     v isa _Undefined ? delete!(d, k) : (d[k] = v)
   end
   return c
 end
 
-"""
-    withvalues(f, c::Context; name=value, ...)
-
-Calls `f()` with the variables of `c` set to the given values, and restores them afterwards, also
-if `f` throws (as `push!` and `pop!`). Returns what `f` returns.
-
-## Examples
-```julia
-withvalues(ring.context; vrf = 0.0) do
-  twiss(ring)
-end
-```
-"""
-function withvalues(f, c::Context; kwargs...)
-  n = length(getfield(c, :saved))
-  push!(c; kwargs...)
-  try
-    return f()
-  finally
-    _pop_to!(c, n)
-  end
-end
-
-# Pops until n saved sets are left (also what f pushed and did not pop). A function of its own:
-# Julia 1.13.3 crashes (segmentation fault) on a while loop in a finally block when the try block
-# throws
-function _pop_to!(c::Context, n)
-  while length(getfield(c, :saved)) > n
-    pop!(c)
-  end
-end
-
 function Base.show(io::IO, c::Context{T}) where {T}
-  d = getfield(c, :d)
+  d = getfield(_seen(c), :d)
   println(io, "Context{", T, "} with ", length(d), " variable", length(d) == 1 ? "" : "s", ":")
   isempty(d) && return
   vars = sort!(collect(keys(d)))
@@ -158,7 +153,7 @@ function Base.show(io::IO, c::Context{T}) where {T}
   return
 end
 
-Base.copy(c::Context{T}) where {T} = Context{T}(copy(getfield(c, :d)))
+Base.copy(c::Context{T}) where {T} = Context{T}(copy(getfield(_seen(c), :d)))
 
 """
     merge(c::Context, cs::Context...)
@@ -191,7 +186,7 @@ julia> c4.a
 ```
 """
 function Base.merge(c::Context, cs::Context...)
-  ds = map(x -> getfield(x, :d), (c, cs...))
+  ds = map(x -> getfield(_seen(x), :d), (c, cs...))
   T = promote_type(map(valtype, ds)...)
   d = Dict{Symbol,T}()
   for di in ds, (k, v) in di

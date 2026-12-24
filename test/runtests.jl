@@ -1,7 +1,9 @@
 using Beamlines
 using Beamlines: isactive, isapprox_ignoring, LatElement
 using Test
-using ForwardDiff, GTPSA, ReverseDiff
+using Base.CoreLogging: with_logger, NullLogger
+using ForwardDiff, GTPSA, ReverseDiff, SpecialFunctions
+using TPSAInterface: TPSAInterface as TI
 
 @testset "Beamlines.jl" begin
   L = 5.0f0
@@ -1768,7 +1770,7 @@ using ForwardDiff, GTPSA, ReverseDiff
 
   # Scalarize
   d1 = Descriptor(1,1)
-  t = TPS(3)
+  t = TPS64(3, d1)
   t[1] = 4
   adnums = (ForwardDiff.Dual(1.,2.), t, ReverseDiff.TrackedReal(5.,6.))
   nums = [1., 3., 5.]
@@ -3785,4 +3787,181 @@ end
   # A copy (InheritParams) has the models of its parent
   qc = Beamlines.deepcopy_no_beamline(bl.line[1])
   @test qc.fringe_in == HardEdge(cylindrical_dipole=false, max_bmultipole=4)
+end
+
+@testset "TPSs (any TPSA package): energy conversions, DefExpr, scalarize" begin
+  # (the method for TPSs is called, not the generic one)
+  for_tps(f, args...) = which(f, map(typeof, args)) !== which(f, (Species, map(_->Any, args[2:end])...))
+  d = Descriptor(2, 3)
+  x = vars(d)
+  co(t) = [t[i] for i in 0:GTPSA.numcoefs(t)-1]
+  same(a, b) = isequal(co(a), co(b))
+  # The methods for TPSs (with @FastTPSA) give the plain expressions of the generic methods
+  sp = Species("electron")
+  E = 3e9 + 1e7*x[1] + 1e6*x[1]*x[2]
+  R = Beamlines.E_to_R(sp, E)
+  pc = Beamlines.E_to_pc(sp, E)
+  plain(f, args...) = invoke(f, Tuple{Species, map(_->Any, args)...}, sp, args...)
+  for (f, a) in ((Beamlines.R_to_pc, R), (Beamlines.pc_to_R, pc), (Beamlines.R_to_E, R),
+                 (Beamlines.pc_to_E, pc), (Beamlines.E_to_pc, E), (Beamlines.E_to_R, E),
+                 (Beamlines.E_to_v, E), (Beamlines.R_to_v, R), (Beamlines.R_to_gamma, R),
+                 (Beamlines.R_to_beta_gamma, R), (Beamlines.dR_to_dpc, R - 10), (Beamlines.dpc_to_dR, pc - 3e9))
+    @test for_tps(f, sp, a) && same(f(sp, a), plain(f, a))
+  end
+  for f in (Beamlines.dpc_to_dE, Beamlines.dE_to_dpc), (a, b) in ((E, 1e6), (3e9, 1e6*x[2]), (E, 1e6*x[2]))
+    @test for_tps(f, sp, a, b) && same(f(sp, a, b), plain(f, a, b))
+  end
+  @test_throws DomainError Beamlines.E_to_pc(sp, 1e5 + x[1])
+  # DefExpr of the functions of TPSAInterface and SpecialFunctions
+  de = DefExpr(() -> 0.3)
+  for f in (TI.sincu, TI.sinhcu, TI.asincu, erf, erfc, erfcx, erfi)
+    @test f(de) isa DefExpr && f(de)() == f(0.3)
+  end
+  @test scalarize(E) === 3e9
+end
+
+@testset "withvalues: private to a task" begin
+  # What f sets is only seen in f, by all that reads the same objects: placements, captured objects, Controllers
+  c = Context(k=0.3, v=[1.0, 2.0])
+  qf, d = Quadrupole(Kn1=0.36, L=0.5), Drift(L=1.0)
+  qd = Quadrupole(Kn1=DefExpr(() -> -qf.Kn1), L=0.5)      # (captures the element)
+  qs = Quadrupole(Kn1=DefExpr(() -> c.k), Kn2=DefExpr(c -> c.v[2]), L=0.5) # (the Context, and as argument)
+  bl = Beamline([qf, d, qd, d, qs, qf]; species_ref=Species("electron"), E_ref=5e9, context=c)
+  ctl = Controller((qf, :Kn1) => (ele; x) -> x, (d, :L) => (ele; x) -> 1 + x; vars=(; x=0.36))
+  all_values() = (qf.Kn1, bl.line[1].Kn1, bl.line[6].Kn1L, bl.line[3].Kn1, bl.line[5].Kn1, bl.line[5].Kn2, bl.line[6].s, bl.line[1].Bn1,
+                  bl.E_ref, ctl.x, c.k, copy(c.v), bl.context === c, isnothing(qf.AlignmentParams), copy(qf.ignore_params))
+  before = all_values()
+  # (the vectors of the strengths are not shared with the copy)
+  n = qf.BMultipoleParams.n
+  withvalues(qf => (; Kn1=0.4)) do
+    @test (qf.Kn1, bl.line[1].Kn1, bl.line[6].Kn1L, bl.line[3].Kn1) == (0.4, 0.4, 0.2, -0.4)
+    @test n[1] == 0.36
+  end
+  @test isequal(all_values(), before)
+  # A placement alone, several objects, a Dict, the reference energy
+  withvalues(bl.line[1] => (; UniversalParams=UniversalParams(L=0.1)), d => Dict("L" => 2.0), bl => (; E_ref=10e9), c => (; k=0.5)) do
+    @test bl.line[1].L == 0.1 && bl.line[6].s ≈ 0.1 + 2 + 0.5 + 2 + 0.5
+    @test d.L == 2 && bl.E_ref == 10e9 && bl.line[1].E_ref == 10e9 && bl.line[5].Kn1 == 0.5
+  end
+  @test isequal(all_values(), before)
+  # Everything set in f is private, and gone also if it throws
+  r = try
+    withvalues() do
+      qf.Kn1 = 0.41; bl.line[2].L = 3.0; qf.x_offset = 1e-3; ctl.x = 0.42; c.k = 0.6; c.v[2] = 7.0; push!(c; k=0.7)
+      push!(qf.ignore_params, BendParams); bl.context = merge(c, Context(z=1)); bl.E_ref = 7e9; scalarize!(bl)
+      @test (qf.Kn1, bl.line[3].Kn1, d.L, ctl.x, c.k, c.v[2], bl.line[5].Kn1, bl.line[5].Kn2) == (0.42, -0.42, 1.42, 0.42, 0.7, 7, 0.7, 7)
+      @test bl.context.z == 1 && bl.context !== c && qf.x_offset == 1e-3 && qf.ignore_params == [BendParams] && bl.E_ref == 7e9
+      pop!(c)
+      @test c.k == 0.6
+      error("in f")
+    end
+  catch err
+    err.msg
+  end
+  @test r == "in f" && isequal(all_values(), before) && isempty(getfield(c, :saved))
+  # An element of one Beamline in another inherits through two layers: set at each of them, in several tasks
+  b2 = Beamline([bl.line[1], d]; species_ref=Species("electron"), E_ref=3e9)
+  layers() = (b2.line[1].Kn1, bl.line[1].Kn1, qf.Kn1, bl.line[6].Kn1)
+  for ele in (b2.line[1], bl.line[1], qf)
+    @test fetch.([Threads.@spawn withvalues(() -> (yield(); layers()), ele => (; Kn1=x)) for x in (0.4, 0.5)]) == [(0.4, 0.4, 0.4, 0.4), (0.5, 0.5, 0.5, 0.5)]
+    @test layers() == (0.36, 0.36, 0.36, 0.36)
+  end
+  @test withvalues(() -> (b2.E_ref, bl.E_ref), b2 => (; E_ref=4e9)) == (4e9, 5e9) && (b2.E_ref, bl.E_ref) == (3e9, 5e9)
+  # Nested: the inner values, then the outer ones
+  withvalues(qf => (; Kn1=0.4), c => (; k=0.5)) do
+    withvalues(qf => (; Kn1=0.5)) do
+      @test (qf.Kn1, qf.L, bl.line[3].Kn1, c.k) == (0.5, 0.5, -0.5, 0.5)
+      c.k = 0.8
+    end
+    @test (qf.Kn1, c.k) == (0.4, 0.5)
+  end
+  # Objects made in f keep what was set, also after they were made
+  q, b, cn = withvalues(qf => (; L=0.7)) do
+    q, cn = Quadrupole(Kn1=0.1, L=0.2), Context(a=1)
+    q.Kn1 = 0.2; cn.a = 2
+    b = Beamline([q, qf]; species_ref=Species("electron"), E_ref=3e9)
+    b.context = cn; b.line[1].L = 0.3
+    @test b.line[2].L == 0.7
+    withvalues(() -> (q.Kn1 = 0.9; cn.a = 9; b.context = Context()))
+    q, b, cn
+  end
+  @test (q.Kn1, q.L, cn.a, b.E_ref, b.line[2].L) == (0.2, 0.3, 2, 3e9, 0.5) && b.context === cn
+  # (also one made in an inner withvalues and set in the outer one)
+  q = withvalues(() -> (q = withvalues(() -> Quadrupole(Kn1=0.3, L=1.0)); q.Kn1 = 0.5; q))
+  @test q.Kn1 == 0.5
+  # (made in the outer one and set in an inner one: private there)
+  withvalues() do
+    q = Quadrupole(Kn1=0.3, L=1.0)
+    @test withvalues(() -> (q.Kn1 = 0.9; q.Kn1)) == 0.9 && q.Kn1 == 0.3
+  end
+  # (an object that was made in a withvalues does not keep the private values alive)
+  private = Ref{WeakRef}()
+  make() = withvalues(() -> (private[] = WeakRef(Beamlines._private()); Quadrupole(Kn1=0.3, L=1.0)), qf => (; Kn1=0.4))
+  q = make()
+  GC.gc(); GC.gc()
+  @test isnothing(private[].value) && q.Kn1 == 0.3
+  # A number computed from a variable of a Context stays, a DefExpr reads the variable again
+  ce = Context()
+  q, qd2 = withvalues(() -> (Quadrupole(Kn1=ce.a, L=1.0), Quadrupole(Kn1=DefExpr(() -> ce.a), L=1.0)), ce => (; a=123))
+  @test q.Kn1 == 123
+  @test_throws "Variable a is not defined" qd2.Kn1
+  # Vectors of a Controller, in place too; copies have what is seen in f, and are objects made there
+  cv = Controller((qf, :Kn1) => (ele; s) -> s[1]; vars=(s=[0.36, 1.0],))
+  copies = withvalues(cv => (; s=[0.5, 1.0]), c => (; k=5.0)) do
+    @test qf.Kn1 == 0.5
+    cv.s[2] = 3.0
+    dv, dc = deepcopy(cv), deepcopy(c)
+    @test (dv.s, dc.k, dc.v) == ([0.5, 3.0], 5.0, c.v) && dc.v !== c.v
+    dv.s = [0.1, 0.2]; dc.k = 7.0
+    (dv, dc)
+  end
+  @test (copies[1].s, copies[2].k) == ([0.1, 0.2], 7.0) && cv.s == [0.36, 1.0] && isequal(all_values(), before)
+  d2, k2 = withvalues(bl => (; context=merge(c, Context(k=5.0)))) do
+    d2 = deepcopy(bl)
+    k2 = d2.context.k
+    d2.context = Context(k=7.0)
+    cv.vars.s[2] = 9.0
+    d2, k2
+  end
+  @test (k2, d2.context.k) == (5.0, 7.0) && cv.s == [0.36, 1.0] && isequal(all_values(), before)
+  # A Context of another type than the one it replaces
+  @test withvalues(() -> bl.context.k, bl => (; context=Context{Float64}(k=2.0))) === 2.0 && bl.context === c
+  # The Context of a Branch and of a Lattice
+  lat = Lattice([Branch([bl])]); br = lat.branches[1]; b1 = br.beamlines[1]; cl = lat.context
+  withvalues(b1 => (; context=Context(k=9.0))) do
+    @test lat.context.k == br.context.k == b1.context.k == 9
+  end
+  @test lat.context === br.context === b1.context === cl
+  @test_throws "withvalues sets the values" withvalues(() -> 1, Ref(1) => (; x=2))
+  # A typed Context
+  ct = Context{Float64}(a=1)
+  @test withvalues(() -> ct.a, ct; a=2) === 2.0 && Base.promote_op(getproperty, Context{Float64}, Symbol) == Float64
+  @test_throws InexactError withvalues(() -> 1, ct; a=im)
+
+  # Tasks: each sees its own values, those that it starts too, and all others the shared ones. (They take turns
+  # at yield, so that values set in the objects themselves would be seen by the others also with one thread)
+  function f(x)
+    ok = true
+    for i in 1:50
+      y = x + i/100
+      withvalues(qf => (; Kn1=y), c => (; k=-y)) do
+        yield()
+        see() = (qf.Kn1, bl.line[3].Kn1, bl.line[5].Kn1) == (y, -y, -y)
+        ok &= see() && fetch(Threads.@spawn (yield(); see())) && with_logger(see, NullLogger())
+        qf.Kn1 = 2y
+        yield()
+        ok &= bl.line[3].Kn1 == -2y
+      end
+      ok &= isequal(all_values(), before)
+    end
+    return ok
+  end
+  @test all(fetch.([Threads.@spawn f(x) for x in 1:8]))
+  # (subtasks that change different objects)
+  es = [Quadrupole(Kn1=0.1, L=0.5) for _ in 1:100]
+  withvalues() do
+    foreach(wait, [Threads.@spawn (e.Kn1 = i) for (i, e) in enumerate(es)])
+    @test [e.Kn1 for e in es] == 1:100
+  end
+  @test all(e -> e.Kn1 == 0.1, es)
 end

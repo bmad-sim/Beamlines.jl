@@ -100,8 +100,20 @@ end
 # code of other packages that sets Dicts of abstract types
 struct ParamDict <: AbstractDict{Type{<:AbstractParams}, AbstractParams}
   dict::Dict{Type{<:AbstractParams}, AbstractParams}
-  ParamDict() = new(Dict{Type{<:AbstractParams}, AbstractParams}())
+  born::Union{Nothing,Mark} # (see private.jl)
+  ParamDict() = new(Dict{Type{<:AbstractParams}, AbstractParams}(), _mark())
 end
+
+# A copy whose parameter groups can be changed: also the vectors in them (e.g. the multipole strengths)
+function _private_copy(h::ParamDict)
+  c = copy(h)
+  for (k, p) in h
+    c.dict[k] = _private_copy(p)
+  end
+  return c
+end
+@generated _private_copy(p::AbstractParams) =
+  Expr(:new, p, (:(_copy_value(getfield(p, $i))) for i in 1:fieldcount(p))...)
 
 function ParamDict(kv) # from pairs (a Dict, a generator, ...), with the checks of setindex!
   h = ParamDict()
