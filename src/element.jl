@@ -347,7 +347,8 @@ end
 
 function _setproperty!(pdict::ParamDict, p::AbstractParams, key::Symbol, value)
   if hasproperty(p, key) # Check if we can put this value in current struct
-    T = typeof(getproperty(p, key))
+    # (what the field can hold: e.g. L is not stored next to other values. A tilt of a multipole is not a field)
+    T = hasfield(typeof(p), key) ? fieldtype(typeof(p), key) : typeof(getproperty(p, key))
     if promote_type(typeof(value), T) == T
       return setproperty!(p, key, value)
     end

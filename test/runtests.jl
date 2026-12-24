@@ -3820,6 +3820,69 @@ end
   @test scalarize(E) === 3e9
 end
 
+@testset "TPSs in parameter groups: a dynamic Descriptor as a static one" begin
+  # The type of a TPS with a static Descriptor tells it, so numbers next to it and errors for another Descriptor are right by
+  # construction: every way to set two properties of an element gives the same with a dynamic one, while another is current
+  d1, d2 = Descriptor(2, 3), Descriptor(3, 2)
+  static(d) = vars(Val(d))[1]
+  dynamic(d) = vars(d)[1]
+  desc(x) = x isa GTPSA.TPS ? GTPSA.getdesc(x) : typeof(x)
+  function after(make, props, sets, x)
+    e = make()
+    Beamline([e]; species_ref=Species("electron"), E_ref=5e9)
+    results = Any[]
+    for (p, d, v) in sets
+      push!(results, try (setproperty!(e, p, isnothing(d) ? v : v + 0.01*x(d)); true) catch; false end)
+      last(results) || break
+    end
+    for p in props
+      push!(results, try (y = getproperty(e, p); (desc(y), scalarize(y))) catch; nothing end)
+    end
+    return results
+  end
+  @test GTPSA.desc_current == d2
+  for (make, props) in ((() -> Quadrupole(L=0.5), [:Kn1, :Ks1, :Kn1L, :Ks1L, :Bn1, :Bs1L, :Kn2, :tilt1, :tilt2, :x_offset, :tilt, :y_rot, :L]),
+                        (() -> SBend(L=1.0, g_ref=0.1, Kn0=0.1), [:g_ref, :g, :e1, :edge1_int, :tilt_ref, :Kn0, :Kn1, :tilt0, :angle]),
+                        (() -> RFCavity(L=0.2, voltage=1e6, rf_frequency=5e8), [:voltage, :phi0, :rf_frequency, :harmon]),
+                        (() -> Patch(), [:dx, :dt, :dz_rot]), (() -> Drift(L=1.0, x1_limit=-0.1), [:x1_limit, :y2_limit]),
+                        (() -> Drift(L=1.0, En1=1e5), [:En1, :Es1, :En1L, :En2, :etilt1]))
+    for p in props, q in props
+      for sets in (((p, d1, 0.3), (q, nothing, 0.2)), ((q, nothing, 0.2), (p, d1, 0.3)), ((p, d1, 0.3), (q, d1, 0.2)),
+                   ((p, d1, 0.3), (q, d2, 0.2)), ((p, d1, 0.3), (p, nothing, 0.1), (q, d1, 0.2)))
+        @test isequal(after(make, props, sets, static), after(make, props, sets, dynamic))
+      end
+    end
+  end
+  for x in (static, dynamic)
+    # Values given together
+    b = BMultipoleParams(n=[0.3 + x(d1)], s=[0.0], tilt=[0.1], order=[2], normalized=[true], integrated=[false])
+    @test desc(b.s[1]) == desc(b.tilt[1]) == d1 && scalarize(b.tilt[1]) == 0.1
+    # The strengths that a change to unnormalized ones needs are of one TPSA
+    q = Quadrupole(L=0.5)
+    Beamline([q]; species_ref=Species("electron"), E_ref=5e9)
+    q.Kn1 = 0.3 + x(d1)
+    q.Bn1 = 1.0
+    @test desc(q.Bn1) == desc(q.Bs1) == d1
+    # Another Descriptor next to one in the group is an error, also if it replaces the only TPS (numbers first: scalarize!)
+    @test_throws "TPS" q.Bn1 = 0.3 + x(d2)
+    scalarize!(q)
+    q.Bn1 = 0.3 + x(d2)
+    @test desc(q.Bn1) == desc(q.Bs1) == d2
+    # (in a withvalues the element has numbers again after it)
+    q = Quadrupole(Kn1=0.3, Kn2=0.1, L=0.5)
+    for d in (d1, d2)
+      withvalues(q => (; Kn1=0.3 + x(d))) do
+        @test desc(q.Kn1) == desc(q.Kn2) == desc(q.Kn1 + q.Kn2) == d
+      end
+      @test q.Kn1 === 0.3 && q.Kn2 === 0.1
+    end
+    # What is not stored next to other values can be replaced
+    q.L = 0.5 + x(d1)
+    q.L = 0.5 + x(d2)
+    @test desc(q.L) == d2
+  end
+end
+
 @testset "withvalues: private to a task" begin
   # What f sets is only seen in f, by all that reads the same objects: placements, captured objects, Controllers
   c = Context(k=0.3, v=[1.0, 2.0])

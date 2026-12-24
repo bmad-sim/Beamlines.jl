@@ -23,7 +23,7 @@ Defines at which ends of the element the aperture should be applied
   aperture_shifts_with_body::Bool = true
 
   function ApertureParams(x1_limit, x2_limit, y1_limit, y2_limit, aperture_shape, aperture_at, aperture_shifts_with_body)
-    return new{promote_type(typeof(x1_limit),typeof(x2_limit),typeof(y1_limit),typeof(y2_limit))}(x1_limit, x2_limit, y1_limit, y2_limit, aperture_shape, aperture_at, aperture_shifts_with_body)
+    return new{promote_type(typeof(x1_limit),typeof(x2_limit),typeof(y1_limit),typeof(y2_limit))}(promote_values(x1_limit, x2_limit, y1_limit, y2_limit)..., aperture_shape, aperture_at, aperture_shifts_with_body)
   end
 end
 
