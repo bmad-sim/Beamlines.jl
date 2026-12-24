@@ -43,10 +43,10 @@ julia> withvalues(bl.context; k1 = 0.5) do
 mutable struct Context{T}
   d::Dict{Symbol,T}
   saved::Vector{Vector{Pair{Symbol,Any}}} # the values replaced by each push!, restored by pop! (Any because may be _Undefined)
-  const born::Union{Nothing,PrivateValues} # (see private.jl)
-  Context(; args...) = new{Any}(Dict{Symbol,Any}(args), Vector{Pair{Symbol,Any}}[], _private())
-  Context{T}(; args...) where {T} = new{T}(Dict{Symbol,T}(args), Vector{Pair{Symbol,Any}}[], _private())
-  Context{T}(d::Dict{Symbol,T}) where {T} = new{T}(d, Vector{Pair{Symbol,Any}}[], _private())
+  const born::Union{Nothing,Mark} # (see private.jl)
+  Context(; args...) = new{Any}(Dict{Symbol,Any}(args), Vector{Pair{Symbol,Any}}[], _mark())
+  Context{T}(; args...) where {T} = new{T}(Dict{Symbol,T}(args), Vector{Pair{Symbol,Any}}[], _mark())
+  Context{T}(d::Dict{Symbol,T}) where {T} = new{T}(d, Vector{Pair{Symbol,Any}}[], _mark())
 end
 
 # What the current task sees of c, to read and to change (see private.jl)

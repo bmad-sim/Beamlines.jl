@@ -15,7 +15,7 @@ mutable struct _Lattice{B<:_AbstractBranch}
   name::String
   branches::ReadOnlyVector{B,Vector{B}}
   context::Context 
-  born::Union{Nothing,PrivateValues} # (see private.jl)
+  born::Union{Nothing,Mark} # (see private.jl)
   function _Lattice{B}(branches::Vector{B}; name::String = "", context=Context(), 
                        _adopt::Bool = false) where {B<:_AbstractBranch}
     # The Lattice holds copies of the Branches (see `copy(::Branch)`), so the Branches passed 
@@ -25,7 +25,7 @@ mutable struct _Lattice{B<:_AbstractBranch}
     # Context merged below is the same either way.
     branches = _adopt ? branches : B[copy(br) for br in branches]
 
-    lattice = new(name, ReadOnlyVector(branches), context, _private())
+    lattice = new(name, ReadOnlyVector(branches), context, _mark())
     for (i, br) in enumerate(branches)
       context = merge(br.context, context)
       setfield!(br, :lattice, lattice)
@@ -58,7 +58,7 @@ mutable struct _Branch{T<:_AbstractBeamline} <: _AbstractBranch
   lattice::_Lattice{_Branch{T}} # This should be HARD to change, not allowed easily
   lattice_index::Int            # This should be HARD to change, not allowed easily
   context::Context 
-  born::Union{Nothing,PrivateValues} # (see private.jl)
+  born::Union{Nothing,Mark} # (see private.jl)
   function _Branch{T}(beamlines::Vector{T}; name::String = "", context=Context(), 
                       _adopt::Bool = false) where {T<:_AbstractBeamline}
     # The Branch holds copies of the Beamlines (see `copy(::Beamline)`), so the Beamlines passed 
@@ -68,7 +68,7 @@ mutable struct _Branch{T<:_AbstractBeamline} <: _AbstractBranch
     # Context merged below is the same either way.
     beamlines = _adopt ? beamlines : T[copy(bl) for bl in beamlines]
 
-    branch = new(name, ReadOnlyVector(beamlines), NULL_LATTICE, -1, context, _private())
+    branch = new(name, ReadOnlyVector(beamlines), NULL_LATTICE, -1, context, _mark())
     for (i, bl) in enumerate(beamlines)
       context = merge(bl.context, context)
       setfield!(bl, :branch, branch)
@@ -124,7 +124,7 @@ mutable struct Beamline <: _AbstractBeamline
   branch::_Branch{Beamline} # This should be HARD to change, not allowed easily
   branch_index::Int         # This should be HARD to change, not allowed easily
   context::Context 
-  born::Union{Nothing,PrivateValues} # (see private.jl)
+  born::Union{Nothing,Mark} # (see private.jl)
   @doc"""
       Beamline(line; kwargs...)
 
@@ -222,7 +222,7 @@ mutable struct Beamline <: _AbstractBeamline
     # For Python sanity and linear-indexing guarantee
     line = convert(Vector{LatElement}, vec(line))
 
-    bl = new(ReadOnlyVector(Vector{LatElement}(undef, length(line))), NULL_BRANCH, -1, context, _private())
+    bl = new(ReadOnlyVector(Vector{LatElement}(undef, length(line))), NULL_BRANCH, -1, context, _mark())
 
     for i in eachindex(bl.line)
       if i != 1 && haskey(_pdict(line[i]), InitialBeamlineParams)
@@ -272,7 +272,7 @@ mutable struct Beamline <: _AbstractBeamline
   # inherits from the corresponding element of `src` and has its own `BeamlineParams`.
   function Beamline(src::Beamline)
     bl = new(ReadOnlyVector(Vector{LatElement}(undef, length(src.line))), NULL_BRANCH, -1, 
-             copy(src.context), _private())
+             copy(src.context), _mark())
     for i in eachindex(bl.line)
       bl.line.parent[i] = LatElement(ParamDict(InheritParams=>InheritParams(src.line[i])))
       getfield(bl.line[i], :pdict)[BeamlineParams] = BeamlineParams(bl, i)

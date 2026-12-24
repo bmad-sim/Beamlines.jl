@@ -3922,6 +3922,14 @@ end
     err.msg
   end
   @test r == "in f" && isequal(all_values(), before) && isempty(getfield(c, :saved))
+  # An element of one Beamline in another inherits through two layers: set at each of them, in several tasks
+  b2 = Beamline([bl.line[1], d]; species_ref=Species("electron"), E_ref=3e9)
+  layers() = (b2.line[1].Kn1, bl.line[1].Kn1, qf.Kn1, bl.line[6].Kn1)
+  for ele in (b2.line[1], bl.line[1], qf)
+    @test fetch.([Threads.@spawn withvalues(() -> (yield(); layers()), ele => (; Kn1=x)) for x in (0.4, 0.5)]) == [(0.4, 0.4, 0.4, 0.4), (0.5, 0.5, 0.5, 0.5)]
+    @test layers() == (0.36, 0.36, 0.36, 0.36)
+  end
+  @test withvalues(() -> (b2.E_ref, bl.E_ref), b2 => (; E_ref=4e9)) == (4e9, 5e9) && (b2.E_ref, bl.E_ref) == (3e9, 5e9)
   # Nested: the inner values, then the outer ones
   withvalues(qf => (; Kn1=0.4), c => (; k=0.5)) do
     withvalues(qf => (; Kn1=0.5)) do
@@ -3944,6 +3952,22 @@ end
   # (also one made in an inner withvalues and set in the outer one)
   q = withvalues(() -> (q = withvalues(() -> Quadrupole(Kn1=0.3, L=1.0)); q.Kn1 = 0.5; q))
   @test q.Kn1 == 0.5
+  # (made in the outer one and set in an inner one: private there)
+  withvalues() do
+    q = Quadrupole(Kn1=0.3, L=1.0)
+    @test withvalues(() -> (q.Kn1 = 0.9; q.Kn1)) == 0.9 && q.Kn1 == 0.3
+  end
+  # (an object that was made in a withvalues does not keep the private values alive)
+  private = Ref{WeakRef}()
+  make() = withvalues(() -> (private[] = WeakRef(Beamlines._private()); Quadrupole(Kn1=0.3, L=1.0)), qf => (; Kn1=0.4))
+  q = make()
+  GC.gc(); GC.gc()
+  @test isnothing(private[].value) && q.Kn1 == 0.3
+  # A number computed from a variable of a Context stays, a DefExpr reads the variable again
+  ce = Context()
+  q, qd2 = withvalues(() -> (Quadrupole(Kn1=ce.a, L=1.0), Quadrupole(Kn1=DefExpr(() -> ce.a), L=1.0)), ce => (; a=123))
+  @test q.Kn1 == 123
+  @test_throws "Variable a is not defined" qd2.Kn1
   # Vectors of a Controller, in place too; copies have what is seen in f, and are objects made there
   cv = Controller((qf, :Kn1) => (ele; s) -> s[1]; vars=(s=[0.36, 1.0],))
   copies = withvalues(cv => (; s=[0.5, 1.0]), c => (; k=5.0)) do

@@ -48,10 +48,10 @@ c3 = Controller(
 mutable struct Controller
   fcns::Dict{Tuple{Union{Controller,LatElement},Symbol},Function}
   vars::NamedTuple
-  const born::Union{Nothing,PrivateValues} # (see private.jl)
+  const born::Union{Nothing,Mark} # (see private.jl)
   function Controller(pairs...; vars=(; x=0.0,))
     fcns = Dict(pairs...)
-    return new(fcns, vars, _private())
+    return new(fcns, vars, _mark())
   end
   global _private_copy(c::Controller) = new(copy(getfield(c, :fcns)), map(_copy_value, getfield(c, :vars)), nothing)
 end

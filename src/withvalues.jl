@@ -61,7 +61,7 @@ for T in (:Beamline, :Branch, :Lattice)
   haskey(stackdict, x) && return stackdict[x]::$T
   y = invoke(Base.deepcopy_internal, Tuple{Any,IdDict}, x, stackdict)::$T
   setfield!(y, :context, Base.deepcopy_internal(_own_context(x), stackdict))
-  setfield!(y, :born, _private())
+  setfield!(y, :born, _mark())
   return y
 end
 end
