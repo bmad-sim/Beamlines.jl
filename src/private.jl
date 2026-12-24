@@ -5,16 +5,22 @@
 # `qf.Kn1` gives a task its own value, also in a DefExpr or function that captured qf. A copy is made when
 # something is set (_mine!), only of the object that is set: all others are read from the shared ones.
 
+# Each withvalues has a Mark, which the objects made in it store (born). It does not know the PrivateValues, so that these can be
+# freed while such an object exists. (mutable: each is === only to itself)
+mutable struct Mark
+  const parent::Union{Nothing,Mark}
+end
+
 mutable struct PrivateValues
+  const mark::Mark # (its parent: that of the withvalues around this one)
   const parent::Union{Nothing,PrivateValues} # of the withvalues around this one
   # original => private copy. Never changed but replaced by a larger one, so that it is read without a lock
   @atomic copies::IdDict{Any,Any}
   @atomic elements::Bool # whether there are any of elements (else a tracking does not look for each one)
   const lock::ReentrantLock
 end
-PrivateValues(parent) = PrivateValues(parent, IdDict{Any,Any}(), false, ReentrantLock())
-# (an object made in a withvalues refers to it, see _seen)
-Base.deepcopy_internal(p::PrivateValues, ::IdDict) = p
+PrivateValues(parent) = PrivateValues(Mark(isnothing(parent) ? nothing : parent.mark), parent, IdDict{Any,Any}(), false, ReentrantLock())
+Base.deepcopy_internal(m::Mark, ::IdDict) = m
 
 const PRIVATE = ScopedValue{Union{Nothing,PrivateValues}}(nothing)
 
@@ -38,15 +44,18 @@ else
   end
 end
 
-# Whether an object was made in the withvalues p, or in one in it (born: the one, nothing: outside of any). Changes
-# to it in p are not private, so that it keeps them afterwards
+# Whether an object was made in the withvalues p, or in one in it (born: the Mark of the one, nothing: outside of any).
+# Changes to it in p are not private, so that it keeps them afterwards
 function _made_in(born, p)
   while !isnothing(born)
-    born === p && return true
+    born === p.mark && return true
     born = born.parent
   end
   return false
 end
+
+# born of an object that is made now
+_mark() = (p = _private(); isnothing(p) ? nothing : p.mark)
 
 # What the current task sees of x, which the object key holds: its private copy, that of a withvalues around,
 # or x itself. born: see _made_in. T: the type of what the object can hold

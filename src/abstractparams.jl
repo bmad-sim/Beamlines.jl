@@ -100,8 +100,8 @@ end
 # code of other packages that sets Dicts of abstract types
 struct ParamDict <: AbstractDict{Type{<:AbstractParams}, AbstractParams}
   dict::Dict{Type{<:AbstractParams}, AbstractParams}
-  born::Union{Nothing,PrivateValues} # (see private.jl)
-  ParamDict() = new(Dict{Type{<:AbstractParams}, AbstractParams}(), _private())
+  born::Union{Nothing,Mark} # (see private.jl)
+  ParamDict() = new(Dict{Type{<:AbstractParams}, AbstractParams}(), _mark())
 end
 
 # A copy whose parameter groups can be changed: also the vectors in them (e.g. the multipole strengths)

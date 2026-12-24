@@ -3881,6 +3881,22 @@ end
   # (also one made in an inner withvalues and set in the outer one)
   q = withvalues(() -> (q = withvalues(() -> Quadrupole(Kn1=0.3, L=1.0)); q.Kn1 = 0.5; q))
   @test q.Kn1 == 0.5
+  # (made in the outer one and set in an inner one: private there)
+  withvalues() do
+    q = Quadrupole(Kn1=0.3, L=1.0)
+    @test withvalues(() -> (q.Kn1 = 0.9; q.Kn1)) == 0.9 && q.Kn1 == 0.3
+  end
+  # (an object that was made in a withvalues does not keep the private values alive)
+  private = Ref{WeakRef}()
+  make() = withvalues(() -> (private[] = WeakRef(Beamlines._private()); Quadrupole(Kn1=0.3, L=1.0)), qf => (; Kn1=0.4))
+  q = make()
+  GC.gc(); GC.gc()
+  @test isnothing(private[].value) && q.Kn1 == 0.3
+  # A number computed from a variable of a Context stays, a DefExpr reads the variable again
+  ce = Context()
+  q, qd2 = withvalues(() -> (Quadrupole(Kn1=ce.a, L=1.0), Quadrupole(Kn1=DefExpr(() -> ce.a), L=1.0)), ce => (; a=123))
+  @test q.Kn1 == 123
+  @test_throws "Variable a is not defined" qd2.Kn1
   # Vectors of a Controller, in place too; copies have what is seen in f, and are objects made there
   cv = Controller((qf, :Kn1) => (ele; s) -> s[1]; vars=(s=[0.36, 1.0],))
   copies = withvalues(cv => (; s=[0.5, 1.0]), c => (; k=5.0)) do
