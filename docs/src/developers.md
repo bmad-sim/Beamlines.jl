@@ -291,4 +291,92 @@ end
 
 So the marks are only followed from the inside to the outside. And as a mark only knows other marks, no table is kept in memory by them.
 
-That's the complete mechanism for an element. A `Context` works the same way, with its variables in place of A.
+### Step 11: an element in a `Beamline`
+```julia
+qf = Quadrupole(Kn1=0.36, L=0.5)
+d  = Drift(L=1.0)
+bl = Beamline([qf, d, qf]; species_ref=Species("electron"), E_ref=5e9)
+```
+
+#### What a `Beamline` contains
+`bl.line[1]` is **not** `qf`. It is a small new element whose dictionary says "for everything else, ask `qf`". It *inherits* from `qf`, and `qf` is its *parent*. There are three dictionaries to follow:
+
+- **A**, of `qf`: the strengths and the length.
+- **P1**, of `bl.line[1]`: its place in the beamline, the reference energy (only in the first element), and "my parent is `qf`".
+- **P3**, of `bl.line[3]`: its place, and "my parent is `qf`".
+
+```
+bl.line[1] → P1:  place 1, E_ref,  parent: qf ─┐
+                                               ├─→  A:  Kn1 = 0.36, L = 0.5
+bl.line[3] → P3:  place 3,         parent: qf ─┘
+```
+`Kn1` exists only once, in A. That is why `bl.line[1].Kn1 = 0.38`, without a `withvalues`, also changes `qf` and `bl.line[3]`.
+
+#### Reading `bl.line[1].Kn1`
+1. The getter gets the dictionary P1. It has no `Kn1`.
+2. P1 says "my parent is `qf`", so the getter reads `qf.Kn1`, in the same way.
+3. That gets the dictionary A, and reads 0.36.
+
+In a `withvalues`, 1 and 3 each ask the table, as in step 5: once for P1, and once for A.
+
+#### Setting it on `qf`
+```julia
+withvalues(qf => (; Kn1=0.4)) do
+  bl.line[1].Kn1        # 0.4
+  bl.line[3].Kn1        # 0.4
+end
+```
+The table gets an entry for A only:
+```
+table:   A → B      B: Kn1 = 0.4
+```
+`bl.line[1].Kn1` is read: there is no entry for P1, so P1 itself is read, which says "ask `qf`". For A there is an entry, so B is read: 0.4. `bl.line[3]` gets there in the same way, through P3. So a value that is set on `qf` is seen at both places, and nothing in the beamline had to be copied.
+
+#### Setting it on the element in the beamline
+```julia
+withvalues(bl.line[1] => (; Kn1=0.4)) do
+  bl.line[1].Kn1        # 0.4
+  qf.Kn1                # 0.4
+  bl.line[3].Kn1        # 0.4
+end
+qf.Kn1                  # 0.36
+```
+Now two dictionaries are copied, P1 and that of its parent, A:
+```
+table:   P1 → Q1    Q1: place 1, E_ref, parent: qf
+         A  → B     B:  Kn1 = 0.4
+```
+**Why both?** `_pdict!` runs before the setter, and does not know what will be set:
+
+- `bl.line[1].E_ref = 6e9` changes P1.
+- `bl.line[1].Kn1 = 0.4` changes A, the dictionary of the parent.
+
+So it makes both safe to write to:
+```julia
+copy P1
+if P1 has a parent: do the same for the parent      # copies A
+```
+Without the second line, the setter would take the strengths of `qf` and write 0.4 into A itself, the original: all tasks would see it, and it would stay after the block. If only `E_ref` is set, the copy of A was not needed. It has the same values as A, so it does no harm.
+
+The copy Q1 still says "my parent is `qf`", and not "my parent is B". `qf` is the key with which every task finds its own copy of A in its own table. The way is the same for all tasks, and only the table decides where it ends.
+
+#### An element of one beamline in another
+```julia
+b2 = Beamline([bl.line[1], d]; species_ref=Species("electron"), E_ref=3e9)
+```
+This makes one more layer. The parent of `b2.line[1]` is `bl.line[1]`, and the parent of that is `qf`. With **R1** the dictionary of `b2.line[1]`:
+```
+b2.line[1] → R1:  place 1, E_ref = 3e9,  parent: bl.line[1]
+bl.line[1] → P1:  place 1, E_ref = 5e9,  parent: qf
+qf         → A:   Kn1 = 0.36, L = 0.5
+```
+Nothing new is needed for this. "Do the same for the parent" starts again at the parent, which has a parent too, and so on until there is none. So all three dictionaries are copied:
+```julia
+withvalues(b2.line[1] => (; Kn1=0.4)) do   # copies R1, P1 and A
+  (b2.line[1].Kn1, bl.line[1].Kn1, qf.Kn1) # (0.4, 0.4, 0.4)
+end
+(b2.line[1].Kn1, bl.line[1].Kn1, qf.Kn1)   # (0.36, 0.36, 0.36)
+```
+Each reference energy is in a dictionary of its own, so in `withvalues(b2 => (; E_ref=4e9))` the one of `bl` stays 5e9.
+
+That's the complete mechanism for elements. A `Context` works the same way, with its variables in place of A.

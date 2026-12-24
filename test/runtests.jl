@@ -3859,6 +3859,14 @@ end
     err.msg
   end
   @test r == "in f" && isequal(all_values(), before) && isempty(getfield(c, :saved))
+  # An element of one Beamline in another inherits through two layers: set at each of them, in several tasks
+  b2 = Beamline([bl.line[1], d]; species_ref=Species("electron"), E_ref=3e9)
+  layers() = (b2.line[1].Kn1, bl.line[1].Kn1, qf.Kn1, bl.line[6].Kn1)
+  for ele in (b2.line[1], bl.line[1], qf)
+    @test fetch.([Threads.@spawn withvalues(() -> (yield(); layers()), ele => (; Kn1=x)) for x in (0.4, 0.5)]) == [(0.4, 0.4, 0.4, 0.4), (0.5, 0.5, 0.5, 0.5)]
+    @test layers() == (0.36, 0.36, 0.36, 0.36)
+  end
+  @test withvalues(() -> (b2.E_ref, bl.E_ref), b2 => (; E_ref=4e9)) == (4e9, 5e9) && (b2.E_ref, bl.E_ref) == (3e9, 5e9)
   # Nested: the inner values, then the outer ones
   withvalues(qf => (; Kn1=0.4), c => (; k=0.5)) do
     withvalues(qf => (; Kn1=0.5)) do
