@@ -4,7 +4,7 @@
 
 Calls `f()` with the variables of the `Context` `c`, or the properties of the objects (each a
 `LatElement`, `Context`, `Controller`, `Beamline`, `Branch` or `Lattice`), set to the given values, and
-returns what `f` returns.
+returns what `f` returns. Thread-safe (see below).
 
 The values are private: only `f` sees them, and the tasks that it starts. All others go on to see the
 objects as they are, so that several tasks can use one lattice with different values at the same time.
@@ -16,8 +16,16 @@ private are changes of anything else (e.g. global variables), and changes in pla
 that was gotten from an element (`qf.UniversalParams.L = 1`; use `qf.L = 1`). An object that is sent to
 another process in `f` has the shared values there.
 
+# Thread safety
+`withvalues` is thread-safe: any number of tasks can call it at the same time, also for the same objects, each with
+its own values, while others read the objects. No locks are needed for this. As everywhere in Julia, it is not safe
+- to set an object outside of any `withvalues` (`qf.Kn1 = 0.4`, which changes the shared object) while other tasks use it;
+- to set the same object in several tasks started in one `f`, as they share the values of that `withvalues`. (This
+  includes elements that inherit from the same one, e.g. those of `qf` in a `Beamline`.) Call `withvalues` in each task
+  instead, as in the last example.
+
 On Julia 1.10, a task started in `f` does not see the values if `with_logger` is used around or in it: call
-`withvalues` in the task instead.
+`withvalues` in the task too.
 
 ## Examples
 ```jldoctest
