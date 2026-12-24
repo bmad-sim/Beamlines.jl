@@ -277,11 +277,11 @@ function trygetproperty(b::Branch, key::Symbol)
   if key == :context
     return _context(b)
   elseif key in (:beamlines, :lattice, :lattice_index, :name)
-    field = getfield(b, key)
-    if key in (:lattice, :lattice_index) && (field == -1 || field === NULL_LATTICE)
+    # (the index tells, see trygetproperty(::Beamline, ...))
+    if key in (:lattice, :lattice_index) && getfield(b, :lattice_index) == -1
       return GetError(lazy"Unable to get $key: Branch is not in a Lattice")
     else
-      return field
+      return getfield(b, key)
     end
   else
     error(lazy"Unable to get property $key from Branch: Branch does not have this property")

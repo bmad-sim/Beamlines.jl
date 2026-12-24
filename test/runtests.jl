@@ -3883,6 +3883,20 @@ end
   end
 end
 
+@testset "A Beamline without Branch and a Branch without Lattice, copied" begin
+  bl = Beamline([Quadrupole(Kn1=0.3, L=0.5)]; species_ref=Species("electron"), E_ref=5e9)
+  br = Branch([bl])
+  for (b, b0) in ((bl, br.beamlines[1]), (deepcopy(bl), deepcopy(br).beamlines[1]))
+    @test_throws "Beamline is not in a Branch" b.branch
+    @test_throws "Beamline is not in a Branch" b.branch_index
+    @test b0.branch.beamlines[1] === b0 && b0.branch_index == 1
+  end
+  for b in (br, deepcopy(br))
+    @test_throws "Branch is not in a Lattice" b.lattice
+    @test_throws "Branch is not in a Lattice" b.lattice_index
+  end
+end
+
 @testset "withvalues: private to a task" begin
   # What f sets is only seen in f, by all that reads the same objects: placements, captured objects, Controllers
   c = Context(k=0.3, v=[1.0, 2.0])
