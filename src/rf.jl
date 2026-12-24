@@ -28,7 +28,7 @@ mutable struct RFParams{T} <: AbstractParams
       error("Unable to construct RFParams with both nonzero rate and rate_meaning = RateMeaning.Indeterminate. 
               The meaning of rate must be known in order to have a nonzero rate field.")
     end
-    return new{promote_type(typeof.((args[1],args[2],args[3]))...)}(args...)
+    return new{promote_type(typeof.((args[1],args[2],args[3]))...)}(promote_values(args[1:3]...)..., args[4:end]...)
   end
 end
 
@@ -116,7 +116,7 @@ function Base.setproperty!(rfp::RFParams{T}, key::Symbol, value) where {T}
   elseif key == :rate && rfp.rate_meaning == RateMeaning.Indeterminate
     error("Cannot set rate of RFParams with rate_meaning = RateMeaning.Indeterminate")
   elseif key in (:rate, :voltage, :phi0)
-    setfield!(rfp, key, T(value))
+    setfield!(rfp, key, T(last(promote_values(getfield(rfp, key), value))))
   else
     setfield!(rfp, key, value)
   end

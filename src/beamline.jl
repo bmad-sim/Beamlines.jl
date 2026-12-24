@@ -439,11 +439,11 @@ function trygetproperty(b::Beamline, key::Symbol)
   if key == :context
     return _context(b)
   elseif key in (:line, :branch, :branch_index)
-    field = getfield(b, key)
-    if key in (:branch, :branch_index) && (field == -1 || field === NULL_BRANCH)
+    # (the index tells: the NULL_BRANCH of a copy, e.g. of deepcopy or from a file, is another object)
+    if key in (:branch, :branch_index) && getfield(b, :branch_index) == -1
       return GetError(lazy"Unable to get $key: Beamline is not in a Branch")
     else
-      return field
+      return getfield(b, key)
     end
 
   elseif key in (:E_ref, :pc_ref, :p_over_q_ref, :dE_ref, :dpc_ref, :dp_over_q_ref, :species_ref)

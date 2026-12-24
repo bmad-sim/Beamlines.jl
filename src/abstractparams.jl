@@ -1,5 +1,39 @@
 abstract type AbstractParams end
 
+# The values of a parameter group have one type. If that is a TPS, the type may not tell its TPSA (e.g. GTPSA with a dynamic
+# Descriptor): a number takes that of the TPS next to it, and TPSs of different TPSAs are an error, as if the type told.
+# promote_values(xs...): xs, with the numbers next to a TPS as TPSs
+promote_values(xs...) = as_tps(promote_type(map(typeof, xs)...), xs)
+as_tps(::Type, xs) = xs
+as_tps(::Type{T}, xs) where {T<:AbstractTPS} = (t = first_tps(xs...); map(x -> next_to(T, t, x), xs))
+first_tps(x, xs...) = x isa AbstractTPS ? x : first_tps(xs...)
+next_to(::Type{T}, t, x) where {T} = convert(T, zero(t) + x)
+next_to(::Type{T}, t, x::AbstractTPS) where {T} = TI.getinit(x) == TI.getinit(t) ? convert(T, x) :
+  error("The values of a parameter group cannot be TPSs with different definitions of the TPSA")
+
+# The same for the vectors of a group of multipoles, which get one element type
+promote_vectors(vs...) = as_vectors(promote_type(map(eltype, vs)...), vs)
+as_vectors(::Type{T}, vs) where {T} = map(v -> convert(Vector{T}, v), vs)
+function as_vectors(::Type{T}, vs) where {T<:AbstractTPS}
+  all(isempty, vs) && return map(_ -> T[], vs)
+  t = first(x for v in vs for x in v if x isa AbstractTPS)
+  return map(v -> T[next_to(T, t, x) for x in v], vs)
+end
+
+# The same for a group of multipoles b and values that will be stored in it: (b, xs...)
+function promote_values(b::AbstractParams, xs...)
+  T = promote_type(eltype(b), map(typeof, xs)...)
+  T === eltype(b) || (b = with_eltype(T, b, xs...))
+  return (b, (T <: AbstractTPS ? Base.tail(promote_values(first(b.n), xs...)) : xs)...)
+end
+
+function Base.setproperty!(p::AbstractParams, key::Symbol, value)
+  if fieldtype(typeof(p), key) <: AbstractTPS
+    value = last(promote_values(getfield(p, key), value))
+  end
+  return invoke(setproperty!, Tuple{Any,Symbol,Any}, p, key, value)
+end
+
 """
     isactive(p) -> Bool
 
