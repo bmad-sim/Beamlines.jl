@@ -701,7 +701,7 @@ function upstream_ref(beamline, branch_index, var_abs, species_ref)
 end
  
 function try_get_bl_params(ele::LatElement, key::Symbol, context::Context)
-  pdict = getfield(ele, :pdict)
+  pdict = _pdict(ele)
  
   if !haskey(pdict, BeamlineParams) # not in a Beamline, just return ibp
     ibp = ele.InitialBeamlineParams
@@ -929,7 +929,7 @@ function ref_meaning_abs_to_rel(ref_meaning::Symbol)
   end
 end
 function get_parent_ele(ele::LatElement, ::Symbol, ::Context)
-  pdict = getfield(ele, :pdict)
+  pdict = _pdict(ele)
   if haskey(pdict, InheritParams)
     return get_parent(pdict)
   else

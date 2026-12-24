@@ -48,10 +48,21 @@ c3 = Controller(
 mutable struct Controller
   fcns::Dict{Tuple{Union{Controller,LatElement},Symbol},Function}
   vars::NamedTuple
+  const born::Union{Nothing,PrivateValues} # (see private.jl)
   function Controller(pairs...; vars=(; x=0.0,))
     fcns = Dict(pairs...)
-    return new(fcns, vars)
+    return new(fcns, vars, _private())
   end
+  global _private_copy(c::Controller) = new(copy(getfield(c, :fcns)), map(_copy_value, getfield(c, :vars)), nothing)
+end
+_seen(c::Controller) = _seen(c, c, getfield(c, :born))
+_mine!(c::Controller) = _mine!(c, c, getfield(c, :born))
+function Base.deepcopy_internal(c::Controller, stackdict::IdDict)
+  haskey(stackdict, c) && return stackdict[c]::Controller
+  p = stackdict[c] = Controller()
+  setfield!(p, :vars, Base.deepcopy_internal(getfield(_seen(c), :vars), stackdict))
+  setfield!(p, :fcns, Base.deepcopy_internal(getfield(_seen(c), :fcns), stackdict))
+  return p
 end
 
 function Base.setproperty!(c::Controller, key::Symbol, value)
@@ -60,15 +71,18 @@ function Base.setproperty!(c::Controller, key::Symbol, value)
     _run_controller(c, c.vars)
     return value
   else
-    return setfield!(c, key, value)
+    return setfield!(_mine!(c), key, value)
   end
 end
 
 function Base.getproperty(c::Controller, key::Symbol)
   if !(key in (:fcns, :vars))
-    return getfield(c.vars, key)
+    v = getfield(c.vars, key)
+    # (a vector may be changed in place: in a withvalues that of the private copy)
+    return v isa AbstractArray && !isnothing(_private()) ? getfield(getfield(_mine!(c), :vars), key) : v
   else
-    return getfield(c, key)
+    # (in a withvalues the private copy, as what is in it may be changed in place)
+    return getfield(isnothing(_private()) ? c : _mine!(c), key)
   end
 end
 

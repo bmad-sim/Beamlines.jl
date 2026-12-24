@@ -3,10 +3,19 @@ abstract type _AbstractBranch end   # Only subtype is Branch
 
 #---------------------------------------------------------------------------------------------------
 
+# The Context that a Beamline, Branch or Lattice x stores, as the current task sees it (see private.jl)
+@inline _own_context(x) = _seen(getfield(x, :context), x, getfield(x, :born), Context)::Context
+function _own_context!(x, c::Context)
+  p = _private()
+  isnothing(p) || _made_in(getfield(x, :born), p) ? setfield!(x, :context, c) : _set_private!(p, x, c)
+  return c
+end
+
 mutable struct _Lattice{B<:_AbstractBranch}
   name::String
   branches::ReadOnlyVector{B,Vector{B}}
   context::Context 
+  born::Union{Nothing,PrivateValues} # (see private.jl)
   function _Lattice{B}(branches::Vector{B}; name::String = "", context=Context(), 
                        _adopt::Bool = false) where {B<:_AbstractBranch}
     # The Lattice holds copies of the Branches (see `copy(::Branch)`), so the Branches passed 
@@ -16,7 +25,7 @@ mutable struct _Lattice{B<:_AbstractBranch}
     # Context merged below is the same either way.
     branches = _adopt ? branches : B[copy(br) for br in branches]
 
-    lattice = new(name, ReadOnlyVector(branches), context)
+    lattice = new(name, ReadOnlyVector(branches), context, _private())
     for (i, br) in enumerate(branches)
       context = merge(br.context, context)
       setfield!(br, :lattice, lattice)
@@ -49,6 +58,7 @@ mutable struct _Branch{T<:_AbstractBeamline} <: _AbstractBranch
   lattice::_Lattice{_Branch{T}} # This should be HARD to change, not allowed easily
   lattice_index::Int            # This should be HARD to change, not allowed easily
   context::Context 
+  born::Union{Nothing,PrivateValues} # (see private.jl)
   function _Branch{T}(beamlines::Vector{T}; name::String = "", context=Context(), 
                       _adopt::Bool = false) where {T<:_AbstractBeamline}
     # The Branch holds copies of the Beamlines (see `copy(::Beamline)`), so the Beamlines passed 
@@ -58,7 +68,7 @@ mutable struct _Branch{T<:_AbstractBeamline} <: _AbstractBranch
     # Context merged below is the same either way.
     beamlines = _adopt ? beamlines : T[copy(bl) for bl in beamlines]
 
-    branch = new(name, ReadOnlyVector(beamlines), NULL_LATTICE, -1, context)
+    branch = new(name, ReadOnlyVector(beamlines), NULL_LATTICE, -1, context, _private())
     for (i, bl) in enumerate(beamlines)
       context = merge(bl.context, context)
       setfield!(bl, :branch, branch)
@@ -114,6 +124,7 @@ mutable struct Beamline <: _AbstractBeamline
   branch::_Branch{Beamline} # This should be HARD to change, not allowed easily
   branch_index::Int         # This should be HARD to change, not allowed easily
   context::Context 
+  born::Union{Nothing,PrivateValues} # (see private.jl)
   @doc"""
       Beamline(line; kwargs...)
 
@@ -211,10 +222,10 @@ mutable struct Beamline <: _AbstractBeamline
     # For Python sanity and linear-indexing guarantee
     line = convert(Vector{LatElement}, vec(line))
 
-    bl = new(ReadOnlyVector(Vector{LatElement}(undef, length(line))), NULL_BRANCH, -1, context)
+    bl = new(ReadOnlyVector(Vector{LatElement}(undef, length(line))), NULL_BRANCH, -1, context, _private())
 
     for i in eachindex(bl.line)
-      if i != 1 && haskey(getfield(line[i], :pdict), InitialBeamlineParams)
+      if i != 1 && haskey(_pdict(line[i]), InitialBeamlineParams)
         error(lazy"
           Cannot construct Beamline: element $i contains an InitialBeamlineParams 
           which can only be placed in the first element of a Beamline. To include 
@@ -233,7 +244,7 @@ mutable struct Beamline <: _AbstractBeamline
       pdict1[InitialBeamlineParams] = ibp # then override the parent
       # Initialize with values from parent if parent has it
       if haskey(pdict1, InheritParams)
-        ppdict = getfield((pdict1[InheritParams]::InheritParams).parent, :pdict)
+        ppdict = _pdict((pdict1[InheritParams]::InheritParams).parent)
         if haskey(ppdict, InitialBeamlineParams)
           pibp = ppdict[InitialBeamlineParams]::InitialBeamlineParams
           setfield!(ibp, :ref_meaning, getfield(pibp, :ref_meaning))
@@ -261,7 +272,7 @@ mutable struct Beamline <: _AbstractBeamline
   # inherits from the corresponding element of `src` and has its own `BeamlineParams`.
   function Beamline(src::Beamline)
     bl = new(ReadOnlyVector(Vector{LatElement}(undef, length(src.line))), NULL_BRANCH, -1, 
-             copy(src.context))
+             copy(src.context), _private())
     for i in eachindex(bl.line)
       bl.line.parent[i] = LatElement(ParamDict(InheritParams=>InheritParams(src.line[i])))
       getfield(bl.line[i], :pdict)[BeamlineParams] = BeamlineParams(bl, i)
@@ -417,7 +428,7 @@ is in, if any, else the `Context` stored in `bl` itself. See `_context(::Branch)
 """
 @inline function _context(bl::Beamline)
   if getfield(bl, :branch_index) == -1
-    return getfield(bl, :context)
+    return _own_context(bl)
   else
     return _context(getfield(bl, :branch))
   end
@@ -457,7 +468,7 @@ function Base.setproperty!(b::Beamline, key::Symbol, value)
     error(lazy"Unable to set property $key: this field is protected")
   elseif key == :context
     if getfield(b, :branch_index) == -1
-      setfield!(b, key, value)
+      _own_context!(b, value)
     else  # The Context is shared by the whole Branch (and Lattice, if any)
       setproperty!(getfield(b, :branch), key, value)
     end

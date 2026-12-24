@@ -21,7 +21,7 @@ This may be needed after optimizing the element's parameters using e.g. `Forward
 that propagates the gradients.
 """
 function scalarize!(ele::LatElement)
-  pdict = getfield(ele, :pdict)
+  pdict = _pdict!(ele)
   for (key, p) in pdict
     if key == InheritParams
       scalarize!(p.parent)
@@ -44,7 +44,7 @@ function scalarize!(bl::Beamline)
   for ele in bl.line
     scalarize!(ele)
   end
-  dict = getfield(bl.context, :d)
+  dict = getfield(_mine!(bl.context), :d)
   for (k,v) in dict
     dict[k] = scalarize(v)
   end

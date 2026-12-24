@@ -16,12 +16,22 @@ struct LatElement
   end
 end
 
+# The parameter groups of ele to read, as the current task sees them, and to change (see private.jl)
+@inline _pdict(ele::LatElement) = (h = getfield(ele, :pdict); _seen(h, h.dict, h.born))
+function _pdict!(ele::LatElement)
+  h = getfield(ele, :pdict)
+  isnothing(_private()) && return h
+  pdict = _mine!(h, h.dict, h.born)
+  haskey(pdict, InheritParams) && _pdict!(get_parent(pdict)) # (which a setter may change)
+  return pdict
+end
+
 # Element show
 function Base.show(io::IO, ele::LatElement)
   print(io, "$(typeof(ele)):")
   # Show the parameter groups the element effectively has, i.e. with any inherited parameter
   # groups flattened in. InheritParams itself is shown compactly (see below).
-  own_pdict = getfield(ele, :pdict)
+  own_pdict = _pdict(ele)
   pdict = copy(flattened_pdict(ele))
   if haskey(own_pdict, InheritParams)
     pdict[InheritParams] = own_pdict[InheritParams]
@@ -89,7 +99,7 @@ function format_param_group(v, inherited)
 end
 
 function flattened_pdict(ele::LatElement, p=nothing)
-  curpdict = getfield(ele, :pdict)
+  curpdict = _pdict(ele)
   if !haskey(curpdict, InheritParams) && isnothing(p)
     return curpdict
   end
@@ -191,23 +201,23 @@ end
   return haskey(pdict, ProtectParams) && key in (pdict[ProtectParams]::ProtectParams).protected_properties
 end
 
-@inline unsafe_getparams(ele::LatElement, param::Symbol) = getfield(ele, :pdict)[PARAMS_MAP[param]]
+@inline unsafe_getparams(ele::LatElement, param::Symbol) = _pdict(ele)[PARAMS_MAP[param]]
 
 # Use Accessors here for default bc super convenient for replacing entire (even mutable) type
 # For more complex params (e.g. BMultipoleParams) we will need custom override
 param_replace(p::AbstractParams, key::Symbol, value) = set(p, opcompose(PropertyLens(key)), value)
 
 function Base.getproperty(ele::LatElement, key::Symbol)
-  pdict = getfield(ele, :pdict)
+  pdict = _pdict(ele)
   context = haskey(pdict, BeamlineParams) ? ((pdict[BeamlineParams]::BeamlineParams).beamline.context) : (DEFAULT_CONTEXT)
   return @inline _getproperty(ele, key, context)
 end
 
 function _getproperty(ele::LatElement, key::Symbol, context::Context)
-  pdict = getfield(ele, :pdict)
+  pdict = _pdict(ele)
   if key == :pdict 
     error("Reading/writing directly to an element's parameter dictionary is not allowed. To get/set a parameter group use the syntax `<ele>.<parameter group name> = <parameter group>`. E.g. `ele.BMultipoleParams = BMultipoleParams()`")
-    #ret = getfield(ele, :pdict)
+    #ret = _pdict(ele)
   elseif haskey(PARAMS_MAP, key)
     if is_protected(pdict, key)
       error(lazy"Cannot get $(PARAMS_MAP[key]): parameter group is protected by ProtectParams. This can be unsafely-overridden using `unsafe_getparams`")
@@ -225,7 +235,11 @@ function _getproperty(ele::LatElement, key::Symbol, context::Context)
   elseif haskey(PROPERTIES_MAP, key)
     if haskey(pdict, PROPERTIES_MAP[key])  # To get a property in a parameter struct
       # If there is the parameter group, then the property 100% exists, don't worry about InheritParams
-      return deval(getproperty(getindex(pdict, PROPERTIES_MAP[key]), key), context)
+      v = deval(getproperty(getindex(pdict, PROPERTIES_MAP[key]), key), context)
+      # (a vector may be changed in place: in a withvalues that of the private copy)
+      v isa AbstractArray && !isnothing(_private()) &&
+        return deval(getproperty(getindex(_pdict!(ele), PROPERTIES_MAP[key]), key), context)
+      return v
     elseif haskey(pdict, InheritParams)
       return _getproperty(get_parent(pdict), key, context)
     else
@@ -237,7 +251,7 @@ function _getproperty(ele::LatElement, key::Symbol, context::Context)
         # Create IgnoreParams on first access, so that the list returned is stored in the
         # element and e.g. `push!(ele.ignore_params, BendParams)` works
         p = IgnoreParams()
-        setindex!(pdict, p, IgnoreParams)
+        setindex!(_pdict!(ele), p, IgnoreParams)
         return p.ignore_params
       elseif PROPERTIES_MAP[key] == BeamlineParams
         error(LazyString(
@@ -259,7 +273,7 @@ end
 function rawget(ele::LatElement, key::Symbol)
   if key in (:species_ref, :E_ref, :pc_ref, :p_over_q_ref, :dE_ref, :dpc_ref, :dp_over_q_ref)
     # Stored in the first element of the Beamline
-    pdict = getfield(ele, :pdict)
+    pdict = _pdict(ele)
     if haskey(pdict, BeamlineParams)
       bp = pdict[BeamlineParams]::BeamlineParams
       if key in (:dE_ref, :dpc_ref, :dp_over_q_ref) && bp.beamline_index != 1
@@ -286,7 +300,7 @@ end
 # (@nospecialize: the value only goes to calls dispatched at run time, so one compiled instance
 # serves all value types instead of one per type)
 function Base.setproperty!(ele::LatElement, key::Symbol, @nospecialize(value))
-  pdict = getfield(ele, :pdict)
+  pdict = _pdict!(ele)
   context = haskey(pdict, BeamlineParams) ? ((pdict[BeamlineParams]::BeamlineParams).beamline.context) : (DEFAULT_CONTEXT)
   if haskey(PARAMS_MAP, key) # Setting whole parameter struct
     if is_protected(pdict, key)
