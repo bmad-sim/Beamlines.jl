@@ -8,9 +8,9 @@
     if !issorted(order)
       error("Something went very wrong: EMultipoleParams not sorted by order. Please submit an issue to Beamlines.jl")
     end
-    T = promote_type(eltype(n),eltype(s), eltype(etilt))
-    return new{T,length(n)}(
-      promote_vectors(n, s, etilt)...,
+    n, s, etilt = promote_vectors(n, s, etilt)
+    return new{eltype(n),length(n)}(
+      n, s, etilt,
       order, integrated
     )
   end
