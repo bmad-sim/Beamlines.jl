@@ -12,7 +12,15 @@ next_to(::Type{T}, t, x::AbstractTPS) where {T} = TI.getinit(x) == TI.getinit(t)
   error("The values of a parameter group cannot be TPSs with different definitions of the TPSA")
 
 # The same for the vectors of a group of multipoles, which get one element type
-promote_vectors(vs...) = as_vectors(promote_type(map(eltype, vs)...), vs)
+function promote_vectors(vs...)
+  T = promote_type(map(eltype, vs)...)
+  # Evaluated DefExprs can give a TPS of one order next to a number of another: the eltype is then only their common
+  # supertype (Real), and the values tell that there is a TPS
+  if !isconcretetype(T) && any(v -> any(x -> x isa AbstractTPS, v), vs)
+    T = mapreduce(v -> mapreduce(typeof, promote_type, v), promote_type, vs)
+  end
+  return as_vectors(T, vs)
+end
 as_vectors(::Type{T}, vs) where {T} = map(v -> convert(Vector{T}, v), vs)
 function as_vectors(::Type{T}, vs) where {T<:AbstractTPS}
   all(isempty, vs) && return map(_ -> T[], vs)

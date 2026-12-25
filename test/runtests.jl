@@ -3876,6 +3876,20 @@ end
       end
       @test q.Kn1 === 0.3 && q.Kn2 === 0.1
     end
+    # DefExprs, evaluated for tracking: one that gives a TPS next to numbers, also of another order
+    c = Context(k=0.3 + x(d1), k2=0.3 + x(d2))
+    for (P, tilt, make) in ((:BMultipoleParams, :tilt, (; kw...) -> LatElement(Kn1=DefExpr(c -> c.k), tilt2=0.2; kw...)),
+                            (:EMultipoleParams, :etilt, (; kw...) -> LatElement(En1=DefExpr(c -> c.k), etilt2=0.2; kw...)))
+      key = P == :BMultipoleParams ? :Kn2 : :En2
+      evaluated(; kw...) = Beamlines.deval(getproperty(make(; kw...), P), c)
+      for b in (evaluated(), evaluated(; key => 0.1), evaluated(; key => DefExpr(c -> 0.1)))
+        values = [b.n; b.s; getproperty(b, tilt)]
+        @test isconcretetype(eltype(b)) && all(y -> desc(y) == d1, values)
+        @test scalarize.(getproperty(b, tilt)) == [0, 0.2] && scalarize(b.n[1]) == 0.3
+      end
+      @test scalarize(evaluated(; key => 0.1).n[2]) == 0.1
+      @test_throws "TPS" evaluated(; key => DefExpr(c -> c.k2))
+    end
     # What is not stored next to other values can be replaced
     q.L = 0.5 + x(d1)
     q.L = 0.5 + x(d2)
