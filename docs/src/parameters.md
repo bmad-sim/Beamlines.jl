@@ -30,6 +30,11 @@ BendParams
 EMultipoleParams 
 ```
 
+## FieldMapParams
+```@docs; canonical=false
+FieldMapParams
+```
+
 ## FourPotentialParams 
 ```@docs; canonical=false
 FourPotentialParams 
