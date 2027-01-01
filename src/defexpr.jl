@@ -138,6 +138,9 @@ for t = (:sqrt, :exp, :log, :sin, :cos, :tan, :cot, :sinh, :cosh, :tanh, :inv,
 Base.$t(d::DefExpr) = DefExpr((c=NULL_CONTEXT)-> ($t)(d(c)))
 end
 end
+for t in (:sincu, :sinhcu, :asincu)
+  @eval TI.$t(d::DefExpr) = DefExpr((c=NULL_CONTEXT)-> TI.$t(d(c)))
+end
 
 Base.promote_rule(::Type{DefExpr{T}}, ::Type{U}) where {T,U<:Number} = DefExpr{promote_type(T,U)}
 Base.promote_rule(::Type{DefExpr{T}}, ::Type{DefExpr{U}}) where {T,U<:Number} = DefExpr{promote_type(T,U)}
