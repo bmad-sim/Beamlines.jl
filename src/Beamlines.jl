@@ -89,7 +89,7 @@ export Species
 
 using FunctionWrappers: FunctionWrapper
 using ScopedValues: ScopedValue, with # (those of Base on Julia >= 1.11)
-using TPSAInterface: TPSAInterface as TI, AbstractTPS, @FastTPSA
+using TPSAInterface: TPSAInterface as TI, @FastTPSA
 
 # Note that LatElement and parameter structs have three things:
 # 1) Fields: These are actual fields within a struct, e.g. pdict in LatElement
@@ -118,7 +118,6 @@ include("element_kinds.jl")
 include("beamline.jl")
 include("branch.jl")
 include("scalarize.jl")
-include("tps.jl")
 include("bmultipole.jl")
 include("emultipole.jl")
 include("rf.jl")

@@ -3,12 +3,13 @@ abstract type AbstractParams end
 # The values of a parameter group have one type. If that is a TPS, the type may not tell its TPSA (e.g. GTPSA with a dynamic
 # Descriptor): a number takes that of the TPS next to it, and TPSs of different TPSAs are an error, as if the type told.
 # promote_values(xs...): xs, with the numbers next to a TPS as TPSs
-promote_values(xs...) = as_tps(promote_type(map(typeof, xs)...), xs)
-as_tps(::Type, xs) = xs
-as_tps(::Type{T}, xs) where {T<:AbstractTPS} = (t = first_tps(xs...); map(x -> next_to(T, t, x), xs))
-first_tps(x, xs...) = x isa AbstractTPS ? x : first_tps(xs...)
-next_to(::Type{T}, t, x) where {T} = convert(T, zero(t) + x)
-next_to(::Type{T}, t, x::AbstractTPS) where {T} = TI.getinit(x) == TI.getinit(t) ? convert(T, x) :
+promote_values(xs...) = (T = promote_type(map(typeof, xs)...); as_tps(TI.is_tps(T), T, xs))
+as_tps(::TI.IsNotTPS, ::Type, xs) = xs
+as_tps(::TI.IsTPS, ::Type{T}, xs) where {T} = (t = first_tps(xs...); map(x -> next_to(T, t, x), xs))
+first_tps(x, xs...) = TI.is_tps(x) isa TI.IsTPS ? x : first_tps(xs...)
+next_to(::Type{T}, t, x) where {T} = next_to(TI.is_tps(x), T, t, x)
+next_to(::TI.IsNotTPS, ::Type{T}, t, x) where {T} = convert(T, zero(t) + x)
+next_to(::TI.IsTPS, ::Type{T}, t, x) where {T} = TI.getinit(x) == TI.getinit(t) ? convert(T, x) :
   error("The values of a parameter group cannot be TPSs with different definitions of the TPSA")
 
 # The same for the vectors of a group of multipoles, which get one element type
@@ -16,15 +17,15 @@ function promote_vectors(vs...)
   T = promote_type(map(eltype, vs)...)
   # Evaluated DefExprs can give a TPS of one order next to a number of another: the eltype is then only their common
   # supertype (Real), and the values tell that there is a TPS
-  if !isconcretetype(T) && any(v -> any(x -> x isa AbstractTPS, v), vs)
+  if !isconcretetype(T) && any(v -> any(x -> TI.is_tps(x) isa TI.IsTPS, v), vs)
     T = mapreduce(v -> mapreduce(typeof, promote_type, v), promote_type, vs)
   end
-  return as_vectors(T, vs)
+  return as_vectors(TI.is_tps(T), T, vs)
 end
-as_vectors(::Type{T}, vs) where {T} = map(v -> convert(Vector{T}, v), vs)
-function as_vectors(::Type{T}, vs) where {T<:AbstractTPS}
+as_vectors(::TI.IsNotTPS, ::Type{T}, vs) where {T} = map(v -> convert(Vector{T}, v), vs)
+function as_vectors(::TI.IsTPS, ::Type{T}, vs) where {T}
   all(isempty, vs) && return map(_ -> T[], vs)
-  t = first(x for v in vs for x in v if x isa AbstractTPS)
+  t = first(x for v in vs for x in v if TI.is_tps(x) isa TI.IsTPS)
   return map(v -> T[next_to(T, t, x) for x in v], vs)
 end
 
@@ -32,11 +33,11 @@ end
 function promote_values(b::AbstractParams, xs...)
   T = promote_type(eltype(b), map(typeof, xs)...)
   T === eltype(b) || (b = with_eltype(T, b, xs...))
-  return (b, (T <: AbstractTPS ? Base.tail(promote_values(first(b.n), xs...)) : xs)...)
+  return (b, (TI.is_tps(T) isa TI.IsTPS ? Base.tail(promote_values(first(b.n), xs...)) : xs)...)
 end
 
 function Base.setproperty!(p::AbstractParams, key::Symbol, value)
-  if fieldtype(typeof(p), key) <: AbstractTPS
+  if TI.is_tps(fieldtype(typeof(p), key)) isa TI.IsTPS
     value = last(promote_values(getfield(p, key), value))
   end
   return invoke(setproperty!, Tuple{Any,Symbol,Any}, p, key, value)

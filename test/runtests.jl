@@ -3789,35 +3789,64 @@ end
   @test qc.fringe_in == HardEdge(cylindrical_dipole=false, max_bmultipole=4)
 end
 
+# A TPS of GTPSA in a type without the supertypes of TPSAInterface. Wrapped{true} tells that it is a TPS (is_tps), Wrapped{false} does not
+struct Wrapped{T} <: Number
+  t::TPS64{GTPSA.Dynamic}
+  Wrapped{T}(t::TPS64) where {T} = new{T}(t)
+end
+TI.is_tps(::Type{Wrapped{true}}) = TI.IsTPS()
+TI.numtype(::Type{<:Wrapped}) = Float64
+TI.getinit(x::Wrapped) = TI.getinit(x.t)
+TI.scalar(x::Wrapped{true}) = TI.scalar(x.t)
+for op in (:+, :-, :*, :/)
+  @eval Base.$op(a::Wrapped{T}, b::Wrapped{T}) where {T} = Wrapped{T}($op(a.t, b.t))
+  @eval Base.$op(a::Wrapped{T}, b::Real) where {T} = Wrapped{T}($op(a.t, b))
+  @eval Base.$op(a::Real, b::Wrapped{T}) where {T} = Wrapped{T}($op(a, b.t))
+end
+Base.:^(a::Wrapped{T}, n::Integer) where {T} = Wrapped{T}(a.t^n)
+Base.sqrt(a::Wrapped{T}) where {T} = Wrapped{T}(sqrt(a.t))
+Base.zero(a::Wrapped{T}) where {T} = Wrapped{T}(zero(a.t))
+Base.:<(a::Wrapped, b::Real) = a.t < b
+Base.promote_rule(::Type{Wrapped{T}}, ::Type{<:Real}) where {T} = Wrapped{T}
+
 @testset "TPSs (any TPSA package): energy conversions, DefExpr, scalarize" begin
-  # (the method for TPSs is called, not the generic one)
-  for_tps(f, args...) = which(f, map(typeof, args)) !== which(f, (Species, map(_->Any, args[2:end])...))
   d = Descriptor(2, 3)
   x = vars(d)
   co(t) = [t[i] for i in 0:GTPSA.numcoefs(t)-1]
   same(a, b) = isequal(co(a), co(b))
-  # The methods for TPSs (with @FastTPSA) give the plain expressions of the generic methods
+  # With @FastTPSA they are the expressions as written, which are used for a type that is not a TPS. The same for a TPS without 
+  # the supertypes
   sp = Species("electron")
   E = 3e9 + 1e7*x[1] + 1e6*x[1]*x[2]
   R = Beamlines.E_to_R(sp, E)
   pc = Beamlines.E_to_pc(sp, E)
-  plain(f, args...) = invoke(f, Tuple{Species, map(_->Any, args)...}, sp, args...)
+  wrapped(f, T, args...) = f(sp, map(a -> a isa TPS64 ? Wrapped{T}(a) : a, args)...).t
   for (f, a) in ((Beamlines.R_to_pc, R), (Beamlines.pc_to_R, pc), (Beamlines.R_to_E, R),
                  (Beamlines.pc_to_E, pc), (Beamlines.E_to_pc, E), (Beamlines.E_to_R, E),
                  (Beamlines.E_to_v, E), (Beamlines.R_to_v, R), (Beamlines.R_to_gamma, R),
                  (Beamlines.R_to_beta_gamma, R), (Beamlines.dR_to_dpc, R - 10), (Beamlines.dpc_to_dR, pc - 3e9))
-    @test for_tps(f, sp, a) && same(f(sp, a), plain(f, a))
+    @test same(f(sp, a), wrapped(f, false, a)) && same(f(sp, a), wrapped(f, true, a))
   end
   for f in (Beamlines.dpc_to_dE, Beamlines.dE_to_dpc), (a, b) in ((E, 1e6), (3e9, 1e6*x[2]), (E, 1e6*x[2]))
-    @test for_tps(f, sp, a, b) && same(f(sp, a, b), plain(f, a, b))
+    @test same(f(sp, a, b), wrapped(f, false, a, b)) && same(f(sp, a, b), wrapped(f, true, a, b))
   end
   @test_throws DomainError Beamlines.E_to_pc(sp, 1e5 + x[1])
   # DefExpr of the functions of TPSAInterface and SpecialFunctions
   de = DefExpr(() -> 0.3)
   for f in (TI.sincu, TI.sinhcu, TI.asincu, erf, erfc, erfcx, erfi)
     @test f(de) isa DefExpr && f(de)() == f(0.3)
+    @test f(DefExpr(c -> c.k))(Context(k=0.3)) == f(0.3)
   end
-  @test scalarize(E) === 3e9
+  @test scalarize(E) === scalarize(Wrapped{true}(E)) === 3e9
+  # A TPS without the supertypes in a parameter group: the numbers next to it become TPSs of its TPSA
+  Descriptor(1, 1) # (the current one is another)
+  q = Quadrupole(L=0.5, Kn1=Wrapped{true}(0.3 + x[1]), Kn2=0.1)
+  @test q.Kn2 isa Wrapped{true} && TI.getinit(q.Kn2) == d && scalarize(q.Kn2) == 0.1
+  q.tilt1 = 0.2
+  @test q.tilt1 isa Wrapped{true} && TI.getinit(q.tilt1) == d && scalarize(q.tilt1) == 0.2
+  @test_throws "TPS" q.Kn2 = Wrapped{true}(vars(Descriptor(3, 1))[1])
+  scalarize!(q)
+  @test q.Kn1 === 0.3 && q.Kn2 === 0.1
 end
 
 @testset "TPSs in parameter groups: a dynamic Descriptor as a static one" begin

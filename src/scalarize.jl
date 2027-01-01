@@ -7,7 +7,9 @@ level, and a TPS gives its scalar part. Arrays are processed
 elementwise and parameter groups fieldwise; any other value is
 returned unchanged.
 """
-scalarize(t) = t
+scalarize(t) = scalarize(TI.is_tps(t), t)
+scalarize(::TI.IsNotTPS, t) = t
+scalarize(::TI.IsTPS, t) = TI.scalar(t)
 scalarize(t::AbstractArray) = scalarize.(t)
 
 # See element.jl for scalarize function acting on parameter groups
